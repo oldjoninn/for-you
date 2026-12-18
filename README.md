@@ -1,75 +1,89 @@
-# For You — 3D Neon Pink Oriental Lilies
+# For You — Blooming Dense-ASCII Stargazer Lily Bouquet
 
-A small web keepsake: an interactive, glowing **3D neon ASCII bouquet** of pink oriental lilies wrapped in violet paper, spinning smoothly with a wax-sealed envelope tucked into the ribbon that opens into a letter—plus secret whispers on every bloom, an optional music player, and an automatic 2D ASCII fallback.
+A full-screen web keepsake on pure black (`#000000`): a **blooming dense-ASCII bouquet** of 5 open Stargazer pink oriental lilies and 3 closed buds, wrapped in pleated purple paper with a rose-pink satin ribbon and a wax-sealed cream envelope tucked at the waist—plus tap-to-ripple bloom whispers, hover shimmer, a tucked letter modal, and an optional Spotify/YouTube music dock.
 
 **Live site:** https://oldjoninn.github.io/for-you/
 
-Everything you want to personalize still lives in [`config.js`](./config.js) at the repository root—you can edit it right on GitHub and GitHub Actions will rebuild and publish the site automatically.
+Everything personal lives in [`config.js`](./config.js) at the repository root—edit it directly on GitHub and GitHub Actions will rebuild and publish the site automatically.
 
 ---
 
-## Why Vite + Vanilla JS?
+## Blooming Animation & Interactions
 
-This project intentionally pairs **Vite** with **Vanilla JavaScript** and **Three.js** instead of a UI framework:
-
-- **Tiny bundle:** Only the application logic and tree-shaken Three.js modules are shipped—no framework runtime, virtual DOM, or hydration overhead.
-- **Imperative WebGL harmony:** Three.js runs an imperative `requestAnimationFrame` render loop with instanced GPU buffers and postprocessing bloom. Driving the lightweight DOM overlay (letter modal, whispers, music dock) directly in Vanilla JS avoids reconciliation overhead and keeps the animation locked at a smooth **60 fps on phones**.
-- **Zero-friction editing:** A small Vite plugin in [`vite.config.js`](./vite.config.js) copies root [`config.js`](./config.js) verbatim into `dist/config.js`, keeping all personal copy decoupled from the bundled code.
+- **~8-second blooming sequence (`BLOOM_DURATION`):**
+  1. **Growth:** Curved emerald stems and long lance leaves grow upward from the base.
+  2. **Wrap:** Folded purple wrapping paper and the satin ribbon bow draw in around the stems.
+  3. **Staggered unfurling:** Buds swell at the stem tips, then each of the 5 Stargazer lilies unfurls its 6 recurved petals (blush-white margins, hot-pink body, and crimson freckles) one flower after another.
+  4. **Stamens:** Arching filaments and glowing orange-gold anthers extend out of each opened throat.
+  5. **Envelope:** The cream wax-sealed envelope fades into place at the ribbon waist.
+  6. **Living idle:** Gentle breeze sway, subtle 3D pointer parallax, and delicate character shimmer continue smoothly.
+- **Tap-to-ripple whispers:** Tapping any of the 5 open lilies sends a radial scatter-and-re-form ripple through its ASCII characters and reveals that flower's whisper from `config.js`.
+- **Hover shimmer:** Moving your pointer across the petals gently shimmers nearby ASCII characters and tilts the bouquet with subtle 3D parallax.
+- **Bloom again:** Clicking **Bloom again** replays the full ~8-second blooming choreography from `t = 0`.
+- **Tucked letter modal:** Clicking the cream envelope (or **Open Letter**) lifts the envelope flap and opens the letter modal with staggered line-by-line paragraph reveal.
+- **Spotify & YouTube music dock:** A collapsible bottom music pill that mounts an embedded Spotify or YouTube player on demand.
+- **Reduced motion & fallback:** Honors `prefers-reduced-motion: reduce` by rendering the fully bloomed bouquet statically (with all interactions intact), and falls back automatically from WebGL to Canvas2D if WebGL is unavailable.
 
 ---
 
-## Customizing Your Bouquet (Directly on GitHub)
+## Architecture (Zero Runtime Dependencies)
 
-Open [`config.js`](./config.js) (you can click the pencil icon directly in GitHub's web editor), edit any field inside `window.BOUQUET_CONFIG`, and commit to `main`:
+Built with **Vite** and **Vanilla JavaScript** with **zero runtime dependencies**:
 
-1. **Page Title, Header & Names**
-   - `pageTitle`: Text shown in the browser tab.
-   - `headerEyebrow`: Small label above the main heading.
-   - `headerSubtitle`: Short line beneath the heading.
-   - `recipient`, `sender`, `occasion`: Names and occasion badge shown inside the opened letter.
+- [`src/bouquetModel.js`](./src/bouquetModel.js) — 3D-projected, Z-buffered botanical bouquet engine rendering stems, leaves, folded purple paper, ribbon, 5 open Stargazer lilies, 3 buds, and the interactive tucked envelope into a cell-resolution color + part-ID buffer.
+- [`src/asciiRenderer.js`](./src/asciiRenderer.js) — Dense ASCII point-cloud renderer converting each cell into crisp tiny colored monospace characters on pure `#000000` black via a single-draw-call WebGL shader with an automatic Canvas2D fallback.
+- [`src/main.js`](./src/main.js) — Connects the animation loop, pointer parallax/hover/tap interactions, bloom whispers, letter modal, **Bloom again** control, and Spotify/YouTube music dock.
+- [`vite.config.js`](./vite.config.js) — Keeps root [`config.js`](./config.js) unbundled, serves it live during development, and copies it verbatim into `dist/config.js` on build.
 
-2. **Your Letter (`letter`)**
+---
+
+## Customizing Your Bouquet (`config.js`)
+
+Open [`config.js`](./config.js) (locally or with the pencil icon in GitHub's web editor), edit any field inside `window.BOUQUET_CONFIG`, and commit to `main`:
+
+1. **Names, Title & Header**
+   - `pageTitle`: Browser tab title.
+   - `headerEyebrow`: Small uppercase label above the title.
+   - `headerSubtitle`: Short italic line beneath the title.
+   - `recipient`: Used in the main `"For <recipient>"` header and inside the letter.
+   - `sender` & `occasion`: Sender name and occasion badge shown inside the letter modal.
+
+2. **Tucked Letter (`letter`)**
    - `greeting`: Opening line (e.g., `"Dearest,"`).
-   - `paragraphs`: List of strings—each item becomes a paragraph that fades in line by line. Add or remove paragraphs freely.
-   - `closing` & `signature`: Sign-off and name at the bottom of the letter.
+   - `paragraphs`: Array of paragraph strings that fade in line by line. Add or remove entries freely.
+   - `closing` & `signature`: Sign-off and signature at the end of the letter.
    - `postscript`: Optional `P.S.` note below the signature.
 
-3. **Bloom Whispers (`bloomWhispers`)**
-   - An array of **5** short messages—one for each lily bloom and bud in the bouquet. Tapping a lily reveals its whisper and releases a burst of petals.
+3. **5 Bloom Whispers (`bloomWhispers`)**
+   - An array of **5** short messages—one for each of the 5 open Stargazer lilies. Tapping a lily triggers a character ripple and displays its matching whisper.
 
-4. **Our Song (`music`)**
-   - Set `enabled: true` to show the music dock, or `enabled: false` to hide it.
-   - Update `label`, `title`, and `artist` for the button text.
-   - Paste **any Spotify URL** (track, album, or playlist—e.g. `https://open.spotify.com/track/...`) **or any YouTube URL** (`https://www.youtube.com/watch?v=...`, `https://youtu.be/...`, or `https://www.youtube.com/shorts/...`) into `url`. The player converts it to an embed automatically.
+4. **Music Dock (`music`)**
+   - Set `enabled: true` to show the music dock, or `enabled: false` to hide it completely.
+   - Customize `label`, `title`, and `artist` for the collapsed music pill.
+   - Paste **any Spotify URL** (track, album, or playlist—e.g. `https://open.spotify.com/track/...`) **or any YouTube URL** (`https://www.youtube.com/watch?v=...`, `https://youtu.be/...`, `https://www.youtube.com/shorts/...`, or `live`/`embed` links) into `url`. The dock converts it to an embed automatically.
 
 ---
 
-## Tuning the 3D Neon Bouquet (`src/scene.js`)
+## Tuning Bloom Timing, Density & Shimmer
 
-All primary 3D look-and-feel knobs are exported constants at the top of [`src/scene.js`](./src/scene.js):
-
-| Constant | Default | What it controls |
-| --- | --- | --- |
-| `ROTATION_PERIOD_SECONDS` | `11` | Seconds for one full 360° turn (higher = slower, lower = faster). |
-| `EXTRUDE_DEPTH` | `0.48` | Total 3D neon sign thickness along the Z-axis. |
-| `EXTRUDE_LAYERS` | `10` | Number of stacked depth slices forming the neon extrusion sides. |
-| `BLOOM_STRENGTH` | `0.92` | Intensity of the UnrealBloom neon glow halo. |
-| `BLOOM_RADIUS` | `0.52` | Spread radius of the neon glow. |
-| `BLOOM_THRESHOLD` | `0.2` | Luminance threshold above which glyphs emit bloom. |
-
-> **Tip:** You can preview the classic 2D ASCII fallback at any time by adding `?fallback=2d` to the URL (it also activates automatically if WebGL is unavailable). Reduced-motion preferences (`prefers-reduced-motion: reduce`) are respected automatically.
+- **Bloom duration & choreography ([`src/bouquetModel.js`](./src/bouquetModel.js)):**
+  - Adjust the exported `BLOOM_DURATION` constant (default `8` seconds) at the top of [`src/bouquetModel.js`](./src/bouquetModel.js) to speed up or slow down the overall bloom timeline (stem/leaf growth, wrap draw-in, bud swell, staggered 5-lily unfurling, stamen reveal, and envelope fade-in).
+  - Flower count (`LILY_COUNT = 5`), staggered unfurl start times, gentle idle sway amplitude, and pointer parallax angles are also defined in [`src/bouquetModel.js`](./src/bouquetModel.js).
+- **ASCII density, shimmer & ripples ([`src/asciiRenderer.js`](./src/asciiRenderer.js)):**
+  - Adjust responsive column targets (`~165–205` columns on desktop, `~105–120` columns on mobile phones), the monospace luminance-to-character density ramp, hover shimmer radius/strength, idle character twinkle, and tap-ripple scatter duration (`~1.1s`) in [`src/asciiRenderer.js`](./src/asciiRenderer.js).
+  - Append `?renderer=2d` to the URL at any time to preview the automatic Canvas2D fallback.
 
 ---
 
 ## Local Development
 
-Requires **Node.js 20+** (20.19+ or 22+).
+Requires **Node.js 20+** (`20.19+` or `22+`).
 
 ```bash
-# 1. Install dependencies
+# 1. Install dependencies (Vite only)
 npm install
 
-# 2. Start the Vite dev server (with live reload, including config.js edits)
+# 2. Start the Vite dev server (live reload, including root config.js edits)
 npm run dev
 
 # 3. Build the production bundle into ./dist
@@ -81,14 +95,29 @@ npm run preview
 
 ---
 
-## Deploying to GitHub Pages (GitHub Actions)
+## Deploying to GitHub Pages
 
-This repository includes [`.github/workflows/deploy.yml`](./.github/workflows/deploy.yml), which automatically installs dependencies (`npm ci`), builds `./dist` (`npm run build`), and deploys to GitHub Pages on every push to `main` (and via manual **Run workflow** dispatch).
+[`vite.config.js`](./vite.config.js) configures `base: '/for-you/'` for project-page hosting at `https://<username>.github.io/for-you/`. If you fork this repository under a different name, update `base` in [`vite.config.js`](./vite.config.js) to `'/<your-repo-name>/'`.
 
-To enable GitHub Actions deployment in your repository:
+### Option 1: GitHub Actions (Recommended)
+
+This repository includes [`.github/workflows/deploy.yml`](./.github/workflows/deploy.yml), which sets up Node 20, runs `npm ci` and `npm run build`, and deploys `./dist` to GitHub Pages automatically on every push to `main` (and on manual **Run workflow** dispatch).
 
 1. Open your repository on GitHub and go to **Settings → Pages**.
 2. Under **Build and deployment**, set **Source** to **GitHub Actions**.
 3. Push to `main` (or trigger **Actions → Deploy to GitHub Pages → Run workflow**).
 
-Once the workflow completes, the live site is published at **https://oldjoninn.github.io/for-you/**. Every future edit to [`config.js`](./config.js) on `main` rebuilds and updates the site automatically.
+Once deployed, the site is live at **https://oldjoninn.github.io/for-you/**, and any future edit to [`config.js`](./config.js) on `main` automatically rebuilds and publishes.
+
+### Option 2: `gh-pages` Branch
+
+If you prefer branch-based static publishing instead of GitHub Actions:
+
+1. Build the site locally:
+   ```bash
+   npm ci
+   npm run build
+   touch dist/.nojekyll
+   ```
+2. Publish the contents of `./dist` to a `gh-pages` branch (for example, `git subtree push --prefix dist origin gh-pages`, or push `./dist` from a clean `gh-pages` worktree).
+3. In GitHub **Settings → Pages**, set **Source** to **Deploy from a branch**, select **`gh-pages`** and **`/ (root)`**, and save.

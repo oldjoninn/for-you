@@ -1,9 +1,17 @@
 import '../bouquet.js';
-import { createBouquetScene, isWebGLAvailable } from './scene.js';
-import { createFallback2D } from './fallback2d.js';
+import { createBouquetModel, BLOOM_DURATION, ID } from './bouquetModel.js';
+import { createAsciiRenderer } from './asciiRenderer.js';
 
 const config = window.BOUQUET_CONFIG || {};
 const art = window.BOUQUET_ART || {};
+
+const LILY_COUNT = 5;
+const WHISPER_DURATION_MS = 3800;
+const ENVELOPE_OPEN_MS = 360;
+const MODAL_CLOSE_MS = 260;
+const ENVELOPE_CLOSE_MS = 340;
+const MAX_FRAME_DT = 0.05;
+const CLICK_DRAG_THRESHOLD_PX = 18;
 
 const reducedMotionQuery = typeof window.matchMedia === 'function'
   ? window.matchMedia('(prefers-reduced-motion: reduce)')
@@ -14,17 +22,13 @@ function prefersReducedMotion() {
 }
 
 // DOM references
-const ambientLayer = document.getElementById('ambient-layer');
 const heroEyebrow = document.getElementById('hero-eyebrow');
 const heroTitle = document.getElementById('hero-title');
 const heroSubtitle = document.getElementById('hero-subtitle');
 
-const bouquetCard = document.getElementById('bouquet-card');
-const bouquet3dEl = document.getElementById('bouquet-3d');
 const bouquetCanvas = document.getElementById('bouquet-canvas');
-const risingLetter = document.getElementById('rising-letter');
 const bloomWhisper = document.getElementById('bloom-whisper');
-const bouquetHint = document.getElementById('bouquet-hint');
+const bloomAgainBtn = document.getElementById('bloom-again-btn');
 const openLetterBtn = document.getElementById('open-letter-btn');
 
 const letterBackdrop = document.getElementById('letter-backdrop');
@@ -45,21 +49,33 @@ const musicTrackLabel = document.getElementById('music-track-label');
 const musicPanel = document.getElementById('music-panel');
 const musicEmbedSlot = document.getElementById('music-embed-slot');
 
-// State
-let currentEnvelopeFrame = 0;
+// Animation & interaction state
+let model = null;
+let renderer = null;
+let rafId = null;
+let lastFrameTime = performance.now();
+let resizePending = false;
+
+let bloomTime = prefersReducedMotion() ? BLOOM_DURATION : 0;
+let explicitBloomReplay = false;
+let elapsedTime = 0;
+
+let parallaxX = 0;
+let parallaxY = 0;
+let targetParallaxX = 0;
+let targetParallaxY = 0;
+let pointerParallaxActive = false;
+
+let envelopeOpen = 0;
+let envelopeAnimState = null;
+
 let isAnimating = false;
 let isLetterOpen = false;
 let lastTriggerType = null; // 'envelope' | 'button'
 let lineTimers = [];
 let whisperTimer = null;
-let ambientInterval = null;
-let ambientSeedTimers = [];
 let embedMounted = false;
-const MAX_AMBIENT_PARTICLES = 14;
-
-let scene3d = null;
-let fallback2d = null;
-let is3DMode = false;
+let lastPointerDown = null;
 
 function wait(ms) {
   return new Promise((resolve) => {
@@ -67,8 +83,12 @@ function wait(ms) {
   });
 }
 
+function clamp(value, min, max) {
+  return Math.max(min, Math.min(max, value));
+}
+
 // ---------------------------------------------------------------------------
-// 1. Initialize Page & Letter Content from BOUQUET_CONFIG & BOUQUET_ART
+// 1. Initialize Page & Letter Copy from BOUQUET_CONFIG & BOUQUET_ART
 // ---------------------------------------------------------------------------
 function initCopy() {
   if (config.pageTitle) {
@@ -132,171 +152,181 @@ function initCopy() {
 }
 
 // ---------------------------------------------------------------------------
-// 2. Particle Bursts & Ambient Floating Sparkles / Petals
+// 2. Dense-ASCII Bouquet Render Loop & Envelope Tweening
 // ---------------------------------------------------------------------------
-function pickPetalGlyph(preferWarm) {
-  const glyphs = art.petalGlyphs;
-  if (!Array.isArray(glyphs) || !glyphs.length) {
-    return { char: '*', className: 'tok-pink-light' };
-  }
-  if (preferWarm) {
-    const warm = glyphs.filter(
-      (g) =>
-        g.className === 'tok-pink-light' ||
-        g.className === 'tok-pink-mid' ||
-        g.className === 'tok-gold' ||
-        g.className === 'tok-sparkle'
-    );
-    if (warm.length) {
-      return warm[Math.floor(Math.random() * warm.length)];
-    }
-  }
-  return glyphs[Math.floor(Math.random() * glyphs.length)];
+function getRenderTime() {
+  return prefersReducedMotion() ? 0 : elapsedTime;
 }
 
-function emitPetalBurst(originX, originY, options) {
-  if (!ambientLayer || prefersReducedMotion()) {
-    return;
-  }
-  const opts = options || {};
-  const count = opts.count || 12;
-  const upwardOnly = Boolean(opts.upwardOnly);
-
-  for (let i = 0; i < count; i += 1) {
-    const glyph = pickPetalGlyph(true);
-    const particle = document.createElement('span');
-    particle.className = `burst-petal ${glyph.className || 'tok-pink-light'}`;
-    particle.textContent = glyph.char;
-    particle.style.left = `${originX}px`;
-    particle.style.top = `${originY}px`;
-    particle.style.fontSize = `${(11 + Math.random() * 6).toFixed(1)}px`;
-    ambientLayer.appendChild(particle);
-
-    const angle = upwardOnly
-      ? -Math.PI + Math.random() * Math.PI
-      : Math.random() * Math.PI * 2;
-    const dist = (upwardOnly ? 44 : 34) + Math.random() * 64;
-    const dx = Math.cos(angle) * dist;
-    const dy = Math.sin(angle) * dist - (upwardOnly ? 26 : 16);
-    const fallY = dy + 22 + Math.random() * 24;
-    const rot = (Math.random() * 140 - 70).toFixed(0);
-    const duration = 760 + Math.random() * 440;
-
-    if (typeof particle.animate === 'function') {
-      const anim = particle.animate(
-        [
-          { opacity: 0.95, transform: 'translate(-50%, -50%) scale(0.75) rotate(0deg)' },
-          {
-            opacity: 1,
-            transform: `translate(calc(-50% + ${(dx * 0.72).toFixed(1)}px), calc(-50% + ${dy.toFixed(1)}px)) scale(1.15) rotate(${(Number(rot) * 0.6).toFixed(0)}deg)`,
-            offset: 0.55
-          },
-          {
-            opacity: 0,
-            transform: `translate(calc(-50% + ${dx.toFixed(1)}px), calc(-50% + ${fallY.toFixed(1)}px)) scale(0.65) rotate(${rot}deg)`
-          }
-        ],
-        {
-          duration,
-          easing: 'cubic-bezier(0.16, 1, 0.3, 1)',
-          fill: 'forwards'
-        }
-      );
-      anim.onfinish = () => {
-        particle.remove();
-      };
-    } else {
-      setTimeout(() => {
-        particle.remove();
-      }, duration);
-    }
-  }
+function getModelOpts(cellAspect) {
+  return {
+    t: bloomTime,
+    time: getRenderTime(),
+    cellAspect,
+    parallaxX,
+    parallaxY,
+    envelopeOpen
+  };
 }
 
-function spawnAmbientParticle() {
-  if (!ambientLayer || prefersReducedMotion()) {
+function renderCurrentFrame() {
+  if (!model || !renderer) {
     return;
   }
-  const active = ambientLayer.querySelectorAll('.ambient-particle').length;
-  if (active >= MAX_AMBIENT_PARTICLES) {
+  const grid = renderer.getGrid();
+  if (!grid || !grid.cols || !grid.rows) {
     return;
   }
+  const sources = renderer.getSourceContexts();
+  if (!sources || !sources.colorCtx || !sources.idCtx) {
+    return;
+  }
+  const renderTime = getRenderTime();
+  model.render(sources.colorCtx, sources.idCtx, grid.cols, grid.rows, getModelOpts(grid.cellAspect));
+  renderer.draw(renderTime);
+}
 
-  const glyph = pickPetalGlyph(false);
-  const el = document.createElement('span');
-  el.className = `ambient-particle ${glyph.className || 'tok-sparkle'}`;
-  el.textContent = glyph.char;
-  el.style.left = `${(3 + Math.random() * 94).toFixed(2)}vw`;
-  el.style.top = `${(12 + Math.random() * 80).toFixed(2)}vh`;
-  el.style.fontSize = `${(10 + Math.random() * 6).toFixed(1)}px`;
-  el.style.opacity = '0';
-  ambientLayer.appendChild(el);
+function animateEnvelopeOpen(toValue, durationMs) {
+  const clampedTo = clamp(toValue, 0, 1);
 
-  const driftX = (Math.random() * 44 - 22).toFixed(1);
-  const driftY = (-48 - Math.random() * 72).toFixed(1);
-  const duration = 6400 + Math.random() * 4200;
-  const peakOpacity = (0.35 + Math.random() * 0.4).toFixed(2);
+  if (envelopeAnimState) {
+    clearTimeout(envelopeAnimState.fallbackTimer);
+    const prevResolve = envelopeAnimState.resolve;
+    envelopeAnimState = null;
+    prevResolve();
+  }
 
-  if (typeof el.animate === 'function') {
-    const anim = el.animate(
-      [
-        { opacity: 0, transform: 'translate(0px, 8px) scale(0.75)' },
-        {
-          opacity: Number(peakOpacity),
-          transform: `translate(${(Number(driftX) * 0.45).toFixed(1)}px, ${(Number(driftY) * 0.45).toFixed(1)}px) scale(1)`,
-          offset: 0.45
-        },
-        { opacity: 0, transform: `translate(${driftX}px, ${driftY}px) scale(0.8)` }
-      ],
-      {
-        duration,
-        easing: 'ease-in-out',
-        fill: 'forwards'
+  if (durationMs <= 0 || prefersReducedMotion()) {
+    envelopeOpen = clampedTo;
+    renderCurrentFrame();
+    return Promise.resolve();
+  }
+
+  return new Promise((resolve) => {
+    const finish = () => {
+      if (!envelopeAnimState || envelopeAnimState.finish !== finish) {
+        return;
       }
-    );
-    anim.onfinish = () => {
-      el.remove();
+      clearTimeout(envelopeAnimState.fallbackTimer);
+      envelopeOpen = clampedTo;
+      envelopeAnimState = null;
+      resolve();
     };
-  } else {
-    setTimeout(() => {
-      el.remove();
-    }, duration);
-  }
+
+    const fallbackTimer = setTimeout(finish, durationMs + 160);
+    envelopeAnimState = {
+      from: envelopeOpen,
+      to: clampedTo,
+      startTime: performance.now(),
+      duration: durationMs,
+      resolve,
+      finish,
+      fallbackTimer
+    };
+  });
 }
 
-function clearAmbientTimers() {
-  if (ambientInterval) {
-    clearInterval(ambientInterval);
-    ambientInterval = null;
-  }
-  for (let i = 0; i < ambientSeedTimers.length; i += 1) {
-    clearTimeout(ambientSeedTimers[i]);
-  }
-  ambientSeedTimers = [];
-}
-
-function startAmbientLoop() {
-  if (!ambientLayer) {
+function stepEnvelopeAnim(now) {
+  if (!envelopeAnimState) {
     return;
   }
-  clearAmbientTimers();
-  if (prefersReducedMotion()) {
-    const existing = ambientLayer.querySelectorAll('.ambient-particle');
-    for (let i = 0; i < existing.length; i += 1) {
-      existing[i].remove();
+  const progress = clamp((now - envelopeAnimState.startTime) / envelopeAnimState.duration, 0, 1);
+  // Ease-out cubic for crisp, natural paper flap motion
+  const eased = 1 - Math.pow(1 - progress, 3);
+  envelopeOpen = envelopeAnimState.from + (envelopeAnimState.to - envelopeAnimState.from) * eased;
+
+  if (progress >= 1) {
+    envelopeAnimState.finish();
+  }
+}
+
+function tick(now) {
+  const dt = clamp((now - lastFrameTime) / 1000, 0, MAX_FRAME_DT);
+  lastFrameTime = now;
+
+  const reduced = prefersReducedMotion();
+
+  if (!reduced || explicitBloomReplay) {
+    if (bloomTime < BLOOM_DURATION) {
+      bloomTime = Math.min(BLOOM_DURATION, bloomTime + dt);
+      if (bloomTime >= BLOOM_DURATION) {
+        explicitBloomReplay = false;
+      }
+    } else {
+      explicitBloomReplay = false;
     }
+  }
+
+  if (reduced) {
+    elapsedTime = 0;
+    parallaxX = 0;
+    parallaxY = 0;
+    targetParallaxX = 0;
+    targetParallaxY = 0;
+  } else {
+    elapsedTime += dt;
+    const damp = 1 - Math.exp(-dt * 7.5);
+    parallaxX += (targetParallaxX - parallaxX) * damp;
+    parallaxY += (targetParallaxY - parallaxY) * damp;
+  }
+
+  stepEnvelopeAnim(now);
+  renderCurrentFrame();
+
+  rafId = requestAnimationFrame(tick);
+}
+
+function scheduleResize() {
+  if (!renderer || resizePending) {
     return;
   }
-  // Seed a gentle initial scattering
-  for (let i = 0; i < 6; i += 1) {
-    ambientSeedTimers.push(setTimeout(spawnAmbientParticle, i * 240));
+  resizePending = true;
+  requestAnimationFrame(() => {
+    resizePending = false;
+    if (!renderer) {
+      return;
+    }
+    renderer.resize();
+    renderCurrentFrame();
+  });
+}
+
+function initBouquetStage() {
+  if (!bouquetCanvas) {
+    return;
   }
-  ambientInterval = setInterval(spawnAmbientParticle, 950);
+
+  model = createBouquetModel();
+  renderer = createAsciiRenderer(bouquetCanvas, { reducedMotion: prefersReducedMotion });
+  renderer.resize();
+
+  bloomTime = prefersReducedMotion() ? BLOOM_DURATION : 0;
+  elapsedTime = 0;
+  lastFrameTime = performance.now();
+
+  renderCurrentFrame();
+  rafId = requestAnimationFrame(tick);
+
+  window.addEventListener('resize', scheduleResize, { passive: true });
+  if (window.visualViewport && typeof window.visualViewport.addEventListener === 'function') {
+    window.visualViewport.addEventListener('resize', scheduleResize, { passive: true });
+  }
 }
 
 // ---------------------------------------------------------------------------
-// 3. Interactive Lily Blooms & Whispers
+// 3. Bloom Whispers & Bouquet Replay
 // ---------------------------------------------------------------------------
+function hideBloomWhisper() {
+  if (whisperTimer) {
+    clearTimeout(whisperTimer);
+    whisperTimer = null;
+  }
+  if (bloomWhisper) {
+    bloomWhisper.classList.remove('is-visible');
+    bloomWhisper.textContent = '';
+  }
+}
+
 function showBloomWhisper(bloomIndex) {
   if (!bloomWhisper) {
     return;
@@ -319,99 +349,26 @@ function showBloomWhisper(bloomIndex) {
     bloomWhisper.classList.remove('is-visible');
     bloomWhisper.textContent = '';
     whisperTimer = null;
-  }, 3500);
+  }, WHISPER_DURATION_MS);
 }
 
-function handleBloomClick(bloomIndex, clientX, clientY) {
-  if (isLetterOpen) {
-    return;
-  }
-  const idx = Number(bloomIndex);
-  if (Number.isNaN(idx)) {
-    return;
-  }
+function replayBloom() {
+  hideBloomWhisper();
+  bloomTime = 0;
+  explicitBloomReplay = true;
+  lastFrameTime = performance.now();
 
-  let x = clientX;
-  let y = clientY;
-  if (!Number.isFinite(x) || !Number.isFinite(y) || (x === 0 && y === 0)) {
-    if (is3DMode && scene3d && typeof scene3d.getBloomScreenCoords === 'function') {
-      const projected = scene3d.getBloomScreenCoords(idx);
-      if (projected && Number.isFinite(projected.x) && Number.isFinite(projected.y)) {
-        x = projected.x;
-        y = projected.y;
-      }
-    }
-    if (!Number.isFinite(x) || !Number.isFinite(y)) {
-      const targetRect = (bouquetCard || document.body).getBoundingClientRect();
-      x = targetRect.left + targetRect.width / 2;
-      y = targetRect.top + targetRect.height * 0.35;
-    }
+  if (renderer) {
+    renderer.setHover(null);
   }
-
-  const count = 10 + Math.floor(Math.random() * 5); // 10-14 petals
-  emitPetalBurst(x, y, { count, upwardOnly: false });
-  showBloomWhisper(idx);
-}
-
-function handleEnvelopeClick() {
-  openLetter('envelope');
+  if (bouquetCanvas) {
+    bouquetCanvas.classList.remove('is-interactive-hover');
+  }
+  renderCurrentFrame();
 }
 
 // ---------------------------------------------------------------------------
-// 4. Unified 3D / 2D Envelope & Rising Letter Helpers
-// ---------------------------------------------------------------------------
-function setEnvelopeFrame(frameIndex) {
-  const maxFrame = Array.isArray(art.envelopeFrames) && art.envelopeFrames.length
-    ? art.envelopeFrames.length - 1
-    : 4;
-  const clamped = Math.max(0, Math.min(maxFrame, frameIndex));
-  currentEnvelopeFrame = clamped;
-
-  if (is3DMode && scene3d && typeof scene3d.setEnvelopeFrame === 'function') {
-    scene3d.setEnvelopeFrame(clamped);
-  } else if (fallback2d && typeof fallback2d.renderEnvelopeFrame === 'function') {
-    fallback2d.renderEnvelopeFrame(clamped);
-  }
-}
-
-function setRisingLetterState(state) {
-  if (is3DMode && scene3d && typeof scene3d.setRisingLetterState === 'function') {
-    scene3d.setRisingLetterState(state);
-  } else if (fallback2d && typeof fallback2d.setRisingLetterState === 'function') {
-    fallback2d.setRisingLetterState(state);
-  }
-}
-
-function getEnvelopeBurstCoords() {
-  if (is3DMode && scene3d && typeof scene3d.getEnvelopeScreenCoords === 'function') {
-    const coords = scene3d.getEnvelopeScreenCoords();
-    if (coords && Number.isFinite(coords.x) && Number.isFinite(coords.y)) {
-      return coords;
-    }
-  }
-  if (fallback2d && typeof fallback2d.getEnvelopeTopCoords === 'function') {
-    return fallback2d.getEnvelopeTopCoords();
-  }
-  return { x: window.innerWidth / 2, y: window.innerHeight * 0.55 };
-}
-
-function restoreTriggerFocus() {
-  if (lastTriggerType === 'envelope') {
-    if (is3DMode && bouquet3dEl && typeof bouquet3dEl.focus === 'function') {
-      bouquet3dEl.focus();
-      return;
-    }
-    if (fallback2d && typeof fallback2d.focusEnvelope === 'function' && fallback2d.focusEnvelope()) {
-      return;
-    }
-  }
-  if (openLetterBtn && typeof openLetterBtn.focus === 'function') {
-    openLetterBtn.focus();
-  }
-}
-
-// ---------------------------------------------------------------------------
-// 5. Unified Open / Close Letter State Machine (3D & 2D)
+// 4. Letter Modal Open / Close State Machine
 // ---------------------------------------------------------------------------
 function clearLineTimers() {
   for (let i = 0; i < lineTimers.length; i += 1) {
@@ -455,12 +412,29 @@ function revealLinesStaggered() {
   }
 }
 
-async function stepEnvelopeFrames(frames, stepMs) {
-  for (let i = 0; i < frames.length; i += 1) {
-    setEnvelopeFrame(frames[i]);
-    if (i < frames.length - 1) {
-      await wait(stepMs);
-    }
+function restoreTriggerFocus() {
+  if (lastTriggerType === 'envelope' && bouquetCanvas && typeof bouquetCanvas.focus === 'function') {
+    bouquetCanvas.focus();
+    return;
+  }
+  if (openLetterBtn && typeof openLetterBtn.focus === 'function') {
+    openLetterBtn.focus();
+  }
+}
+
+function triggerEnvelopeRipple() {
+  if (!renderer || !model || !model.isEnvelopeVisible(bloomTime)) {
+    return;
+  }
+  const grid = renderer.getGrid();
+  if (!grid || !grid.cols || !grid.rows) {
+    return;
+  }
+  const rect = model.getEnvelopeRect(grid.cols, grid.rows, getModelOpts(grid.cellAspect));
+  if (rect && Number.isFinite(rect.x) && Number.isFinite(rect.y)) {
+    const cx = rect.x + (Number.isFinite(rect.w) ? rect.w * 0.5 : 0);
+    const cy = rect.y + (Number.isFinite(rect.h) ? rect.h * 0.5 : 0);
+    renderer.ripple(cx, cy);
   }
 }
 
@@ -470,21 +444,23 @@ async function openLetter(triggerType) {
   }
   isAnimating = true;
   lastTriggerType = triggerType || 'button';
+  hideBloomWhisper();
+
+  if (renderer) {
+    renderer.setHover(null);
+  }
+  if (bouquetCanvas) {
+    bouquetCanvas.classList.remove('is-interactive-hover');
+  }
 
   try {
     setAllLinesVisible(false);
     letterBackdrop.classList.remove('is-closing');
     letterModal.classList.remove('is-open', 'is-closing');
-    setRisingLetterState('hidden');
 
     if (prefersReducedMotion()) {
-      if (is3DMode && scene3d) {
-        scene3d.setLetterActive(true);
-        if (typeof scene3d.easeToFront === 'function') {
-          await Promise.resolve(scene3d.easeToFront(0));
-        }
-      }
-      setEnvelopeFrame(4);
+      envelopeOpen = 1;
+      renderCurrentFrame();
       letterBackdrop.hidden = false;
       letterModal.classList.add('is-open');
       setAllLinesVisible(true);
@@ -496,28 +472,11 @@ async function openLetter(triggerType) {
       return;
     }
 
-    // 1. In 3D mode, smoothly ease the rotating bouquet to face forward and pause
-    if (is3DMode && scene3d) {
-      scene3d.setLetterActive(true);
-      if (typeof scene3d.easeToFront === 'function') {
-        await Promise.resolve(scene3d.easeToFront(420));
-      }
-    }
+    // 1. Celebratory ripple at envelope center + smooth flap lift (0 -> 1)
+    triggerEnvelopeRipple();
+    await animateEnvelopeOpen(1, ENVELOPE_OPEN_MS);
 
-    // 2. Step envelope frames 0 -> 1 -> 2 -> 3 -> 4 (~90ms each)
-    if (currentEnvelopeFrame !== 0) {
-      setEnvelopeFrame(0);
-    }
-    await stepEnvelopeFrames([1, 2, 3, 4], 90);
-
-    // 3. Emit upward pink/gold petal burst from top of envelope
-    const topCoords = getEnvelopeBurstCoords();
-    emitPetalBurst(topCoords.x, topCoords.y, { count: 16, upwardOnly: true });
-
-    // 4. Trigger 3D rising letter (or 2D #rising-letter), then reveal letter modal
-    setRisingLetterState('rising');
-    await wait(320);
-
+    // 2. Open letter modal & stagger paragraphs in
     letterBackdrop.hidden = false;
     void letterModal.offsetWidth;
     letterModal.classList.add('is-open');
@@ -531,9 +490,6 @@ async function openLetter(triggerType) {
   } catch (err) {
     console.error('Failed to open letter:', err);
     isAnimating = false;
-    if (is3DMode && scene3d && !isLetterOpen) {
-      scene3d.setLetterActive(false);
-    }
   }
 }
 
@@ -549,50 +505,39 @@ async function closeLetter() {
       letterModal.classList.remove('is-open', 'is-closing');
       letterBackdrop.classList.remove('is-closing');
       letterBackdrop.hidden = true;
-      setRisingLetterState('hidden');
-      setEnvelopeFrame(0);
-      if (is3DMode && scene3d) {
-        scene3d.setLetterActive(false);
-      }
+      envelopeOpen = 0;
+      renderCurrentFrame();
       isLetterOpen = false;
       isAnimating = false;
       restoreTriggerFocus();
       return;
     }
 
-    // 1. Animate modal out while tucking rising letter
+    // 1. Animate modal out (~260ms)
     letterModal.classList.remove('is-open');
     letterModal.classList.add('is-closing');
     letterBackdrop.classList.add('is-closing');
-    setRisingLetterState('tucking');
 
-    // 2. Hide backdrop (~280ms), step envelope 4 -> 3 -> 2 -> 1 -> 0 (~85ms each)
-    await wait(280);
+    await wait(MODAL_CLOSE_MS);
     letterBackdrop.hidden = true;
     letterBackdrop.classList.remove('is-closing');
     letterModal.classList.remove('is-closing');
     isLetterOpen = false;
 
-    await stepEnvelopeFrames([3, 2, 1, 0], 85);
+    // 2. Smoothly fold envelope flap closed (1 -> 0, ~340ms)
+    await animateEnvelopeOpen(0, ENVELOPE_CLOSE_MS);
 
-    setRisingLetterState('hidden');
-    if (is3DMode && scene3d) {
-      scene3d.setLetterActive(false);
-    }
     isAnimating = false;
     restoreTriggerFocus();
   } catch (err) {
     console.error('Failed to close letter:', err);
     isLetterOpen = false;
     isAnimating = false;
-    if (is3DMode && scene3d) {
-      scene3d.setLetterActive(false);
-    }
   }
 }
 
 // ---------------------------------------------------------------------------
-// 6. Music Mini-Player (#music-dock)
+// 5. Music Mini-Player (#music-dock)
 // ---------------------------------------------------------------------------
 function parseMusicEmbed(rawUrl) {
   if (!rawUrl || typeof rawUrl !== 'string') {
@@ -617,7 +562,7 @@ function parseMusicEmbed(rawUrl) {
     };
   }
 
-  // YouTube: youtube.com/watch?v=<id>, youtu.be/<id>, youtube.com/shorts/<id>, youtube.com/embed/<id>
+  // YouTube: youtube.com/watch?v=<id>, youtu.be/<id>, youtube.com/shorts/<id>, youtube.com/embed/<id>, youtube.com/live/<id>
   try {
     const parsed = new URL(trimmed);
     const host = parsed.hostname.replace(/^www\./i, '').toLowerCase();
@@ -702,75 +647,180 @@ function initMusicPlayer() {
 }
 
 // ---------------------------------------------------------------------------
-// 7. 3D WebGL Scene Initialization with Graceful 2D Fallback
+// 6. Canvas Pointer, Tilt & UI Event Wiring
 // ---------------------------------------------------------------------------
-function initBouquetStage() {
-  const forceFallback = new URLSearchParams(window.location.search).get('fallback') === '2d';
-
-  if (!forceFallback && bouquet3dEl && isWebGLAvailable()) {
-    if (bouquetCard) {
-      bouquetCard.classList.add('is-3d-active');
-    }
-    bouquet3dEl.hidden = false;
-
-    try {
-      const controller = createBouquetScene(bouquet3dEl, {
-        art,
-        reducedMotion: prefersReducedMotion,
-        onBloomClick: handleBloomClick,
-        onEnvelopeClick: handleEnvelopeClick
-      });
-
-      if (controller) {
-        scene3d = controller;
-        is3DMode = true;
-        window.__BOUQUET_3D__ = controller;
-
-        bouquet3dEl.addEventListener('keydown', (e) => {
-          if (e.key === 'Enter' || e.key === ' ') {
-            e.preventDefault();
-            openLetter('envelope');
-          }
-        });
-        return;
-      }
-    } catch (err) {
-      console.warn('3D WebGL bouquet initialization failed; falling back to 2D ASCII view.', err);
-      bouquet3dEl.replaceChildren();
-      scene3d = null;
-      is3DMode = false;
-    }
+function updateParallaxFromClient(clientX, clientY) {
+  if (!bouquetCanvas || prefersReducedMotion()) {
+    return;
   }
-
-  // Graceful 2D ASCII fallback
-  is3DMode = false;
-  scene3d = null;
-  window.__BOUQUET_3D__ = null;
-
-  if (bouquetCard) {
-    bouquetCard.classList.remove('is-3d-active');
+  const rect = bouquetCanvas.getBoundingClientRect();
+  if (rect.width <= 0 || rect.height <= 0) {
+    return;
   }
-  if (bouquet3dEl) {
-    bouquet3dEl.hidden = true;
-  }
-  if (bouquetHint) {
-    bouquetHint.textContent = 'Tap a lily for a whisper · Click the tucked letter to open';
-  }
-
-  fallback2d = createFallback2D({
-    art,
-    bouquetCanvas,
-    risingLetter,
-    prefersReducedMotion,
-    onBloomClick: handleBloomClick,
-    onEnvelopeClick: handleEnvelopeClick
-  });
+  const nx = ((clientX - rect.left) / rect.width) * 2 - 1;
+  const ny = ((clientY - rect.top) / rect.height) * 2 - 1;
+  targetParallaxX = clamp(nx, -1, 1);
+  targetParallaxY = clamp(ny, -1, 1);
 }
 
-// ---------------------------------------------------------------------------
-// 8. Global UI Event Wiring
-// ---------------------------------------------------------------------------
+function isInteractiveId(id) {
+  if (!model) {
+    return false;
+  }
+  const isLily = id >= ID.LILY_BASE && id < ID.LILY_BASE + LILY_COUNT;
+  const isEnvelope = id === ID.ENVELOPE && model.isEnvelopeVisible(bloomTime);
+  return isLily || isEnvelope;
+}
+
+function handleCanvasTap(clientX, clientY) {
+  if (!renderer || !model || isLetterOpen || isAnimating) {
+    return;
+  }
+  const cell = renderer.clientToCell(clientX, clientY);
+  if (!cell || !Number.isFinite(cell.x) || !Number.isFinite(cell.y)) {
+    return;
+  }
+
+  const id = renderer.sampleId(cell.x, cell.y);
+
+  if (id === ID.ENVELOPE && model.isEnvelopeVisible(bloomTime)) {
+    openLetter('envelope');
+  } else if (id >= ID.LILY_BASE && id < ID.LILY_BASE + LILY_COUNT) {
+    const lilyIndex = id - ID.LILY_BASE;
+    renderer.ripple(cell.x, cell.y);
+    showBloomWhisper(lilyIndex);
+  } else if (id === ID.BUD || id === ID.WRAP || id === ID.STEM) {
+    renderer.ripple(cell.x, cell.y);
+  }
+}
+
+function bindCanvasEvents() {
+  if (!bouquetCanvas) {
+    return;
+  }
+
+  bouquetCanvas.addEventListener('pointermove', (e) => {
+    if (!renderer || !model || isLetterOpen) {
+      if (renderer) {
+        renderer.setHover(null);
+      }
+      bouquetCanvas.classList.remove('is-interactive-hover');
+      return;
+    }
+
+    pointerParallaxActive = true;
+    updateParallaxFromClient(e.clientX, e.clientY);
+
+    const cell = renderer.clientToCell(e.clientX, e.clientY);
+    if (!cell || !Number.isFinite(cell.x) || !Number.isFinite(cell.y)) {
+      renderer.setHover(null);
+      bouquetCanvas.classList.remove('is-interactive-hover');
+      return;
+    }
+
+    renderer.setHover(cell.x, cell.y);
+    const id = renderer.sampleId(cell.x, cell.y);
+    bouquetCanvas.classList.toggle('is-interactive-hover', isInteractiveId(id));
+  });
+
+  bouquetCanvas.addEventListener('pointerleave', () => {
+    pointerParallaxActive = false;
+    targetParallaxX = 0;
+    targetParallaxY = 0;
+    lastPointerDown = null;
+    if (renderer) {
+      renderer.setHover(null);
+    }
+    bouquetCanvas.classList.remove('is-interactive-hover');
+  });
+
+  bouquetCanvas.addEventListener('pointercancel', () => {
+    pointerParallaxActive = false;
+    targetParallaxX = 0;
+    targetParallaxY = 0;
+    lastPointerDown = null;
+    if (renderer) {
+      renderer.setHover(null);
+    }
+    bouquetCanvas.classList.remove('is-interactive-hover');
+  });
+
+  bouquetCanvas.addEventListener('pointerdown', (e) => {
+    if (e.button !== undefined && e.button !== 0 && e.pointerType === 'mouse') {
+      return;
+    }
+    lastPointerDown = {
+      x: e.clientX,
+      y: e.clientY,
+      pointerType: e.pointerType
+    };
+  });
+
+  bouquetCanvas.addEventListener('pointerup', (e) => {
+    if (e.pointerType === 'touch') {
+      pointerParallaxActive = false;
+      targetParallaxX = 0;
+      targetParallaxY = 0;
+      if (renderer) {
+        renderer.setHover(null);
+      }
+      bouquetCanvas.classList.remove('is-interactive-hover');
+    }
+  });
+
+  bouquetCanvas.addEventListener('click', (e) => {
+    if (lastPointerDown) {
+      const dx = e.clientX - lastPointerDown.x;
+      const dy = e.clientY - lastPointerDown.y;
+      const dist = Math.hypot(dx, dy);
+      lastPointerDown = null;
+      if (dist > CLICK_DRAG_THRESHOLD_PX) {
+        return;
+      }
+    }
+    handleCanvasTap(e.clientX, e.clientY);
+  });
+
+  bouquetCanvas.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      openLetter('envelope');
+    }
+  });
+
+  // Subtle passive device tilt parallax on mobile (never requests intrusive iOS permission)
+  if (
+    typeof window !== 'undefined' &&
+    'DeviceOrientationEvent' in window &&
+    typeof window.DeviceOrientationEvent?.requestPermission !== 'function'
+  ) {
+    window.addEventListener(
+      'deviceorientation',
+      (e) => {
+        if (prefersReducedMotion() || pointerParallaxActive || isLetterOpen) {
+          return;
+        }
+        if (typeof e.gamma === 'number' && typeof e.beta === 'number') {
+          const gx = clamp(e.gamma / 28, -1, 1);
+          const by = clamp((e.beta - 45) / 28, -1, 1);
+          targetParallaxX = gx * 0.65;
+          targetParallaxY = by * 0.65;
+        }
+      },
+      { passive: true }
+    );
+  }
+}
+
 function bindEvents() {
+  bindCanvasEvents();
+
+  if (bloomAgainBtn) {
+    bloomAgainBtn.addEventListener('click', () => {
+      replayBloom();
+    });
+  }
+
   if (openLetterBtn) {
     openLetterBtn.addEventListener('click', () => {
       openLetter('button');
@@ -806,26 +856,55 @@ function bindEvents() {
     }
   });
 
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) {
+      lastFrameTime = performance.now();
+    }
+  });
+
   if (reducedMotionQuery && typeof reducedMotionQuery.addEventListener === 'function') {
     reducedMotionQuery.addEventListener('change', () => {
-      startAmbientLoop();
+      if (prefersReducedMotion()) {
+        explicitBloomReplay = false;
+        bloomTime = BLOOM_DURATION;
+        elapsedTime = 0;
+        parallaxX = 0;
+        parallaxY = 0;
+        targetParallaxX = 0;
+        targetParallaxY = 0;
+        renderCurrentFrame();
+      } else {
+        lastFrameTime = performance.now();
+      }
     });
   }
 }
 
 // ---------------------------------------------------------------------------
-// Bootstrap
+// Bootstrap & Debug Handle
 // ---------------------------------------------------------------------------
 initCopy();
 initBouquetStage();
 initMusicPlayer();
 bindEvents();
-startAmbientLoop();
 
-window.BOUQUET_APP = {
-  renderEnvelopeFrame: setEnvelopeFrame,
-  openLetter,
-  closeLetter,
-  parseMusicEmbed,
-  is3DMode: () => is3DMode
+window.__BOUQUET__ = {
+  model,
+  renderer,
+  getState: () => ({
+    t: bloomTime,
+    time: elapsedTime,
+    bloomDone: bloomTime >= BLOOM_DURATION,
+    letterOpen: isLetterOpen,
+    envelopeOpen
+  }),
+  setBloomTime: (t) => {
+    const clamped = clamp(Number(t) || 0, 0, BLOOM_DURATION);
+    bloomTime = clamped;
+    if (bloomTime >= BLOOM_DURATION) {
+      explicitBloomReplay = false;
+    }
+    lastFrameTime = performance.now();
+    renderCurrentFrame();
+  }
 };

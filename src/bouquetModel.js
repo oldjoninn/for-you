@@ -1,0 +1,1952 @@
+// ============================================================================
+//  3D-PROJECTED BLOOMING STARGAZER PINK ORIENTAL LILY BOUQUET MODEL
+//  Renders directly into cols x rows colorCtx + idCtx via per-cell Z-buffer.
+// ============================================================================
+
+export const BLOOM_DURATION = 8;
+export const LILY_COUNT = 5;
+
+export const ID = {
+  NONE: 0,
+  LILY_BASE: 1, // lilies 1..5 => config.bloomWhispers[id - 1]
+  BUD: 8,
+  STEM: 9,
+  WRAP: 10,
+  ENVELOPE: 12,
+};
+
+const ENVELOPE_START = 6.4;
+const ENVELOPE_END = 7.75;
+
+const PI = Math.PI;
+const TWO_PI = Math.PI * 2;
+
+// World-space bounding dimensions for dual-constraint viewport fitting
+const WORLD_WIDTH = 1.58;
+const WORLD_HEIGHT = 2.04;
+const CAM_DIST = 5.4;
+
+// Detect little-endian host once for single-store Uint32 RGBA pixel writes
+const IS_LE = new Uint8Array(new Uint32Array([1]).buffer)[0] === 1;
+
+// Pre-normalized directional light vectors
+const L1X = -0.32, L1Y = 0.54, L1Z = 0.778;
+const L2X = 0.55, L2Y = 0.16, L2Z = 0.819;
+const H1X = -0.174, H1Y = 0.293, H1Z = 0.940;
+
+// Inline material IDs for fast monomorphic V8 triangle rasterization
+const MAT_PETAL = 1;
+const MAT_LEAF = 2;
+const MAT_PAPER = 3;
+const MAT_SATIN = 4;
+const MAT_BUD = 5;
+const MAT_ENV_BODY = 6;
+const MAT_ENV_FLAP = 7;
+const MAT_ENV_LETTER = 8;
+
+// ----------------------------------------------------------------------------
+//  Math & Deterministic Botanical Noise Utilities
+// ----------------------------------------------------------------------------
+
+function clamp(v, lo, hi) {
+  return v < lo ? lo : v > hi ? hi : v;
+}
+
+function mix(a, b, t) {
+  return a + (b - a) * t;
+}
+
+function smoothstep(e0, e1, x) {
+  const t = clamp((x - e0) / (e1 - e0), 0, 1);
+  return t * t * (3 - 2 * t);
+}
+
+function easeOutCubic(t) {
+  const u = 1 - clamp(t, 0, 1);
+  return 1 - u * u * u;
+}
+
+function easeInOutCubic(t) {
+  const x = clamp(t, 0, 1);
+  return x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) * 0.5;
+}
+
+function easeOutBack(t) {
+  const x = clamp(t, 0, 1);
+  const c1 = 1.35;
+  const c3 = c1 + 1;
+  const u = x - 1;
+  return 1 + c3 * u * u * u + c1 * u * u;
+}
+
+// Fast integer hash (no Math.sin) for deterministic Stargazer crimson freckles
+function hash2i(ix, iy) {
+  let h = (ix * 374761393 + iy * 668265263) | 0;
+  h = Math.imul(h ^ (h >>> 13), 1274126177);
+  return ((h ^ (h >>> 16)) >>> 0) * 2.3283064365386963e-10;
+}
+
+// Neat inner-half Stargazer dark-berry papillae freckles in petal (u, v)
+function freckleSpot(u, v, seedInt) {
+  const su1 = u * 13.5 + seedInt * 1.7;
+  const sv1 = v * 8.5 + seedInt * 2.3;
+  const cu1 = Math.floor(su1);
+  const cv1 = Math.floor(sv1);
+  let dot = 0;
+  if (hash2i(cu1, cv1) > 0.47) {
+    const fx = su1 - cu1 - (0.25 + 0.50 * hash2i(cu1 + 19, cv1 + 7));
+    const fy = sv1 - cv1 - (0.25 + 0.50 * hash2i(cu1 + 3, cv1 + 29));
+    const d2 = fx * fx + fy * fy;
+    if (d2 < 0.062) {
+      dot = 1 - d2 / 0.062;
+    }
+  }
+  if (dot < 0.45 && u < 0.46) {
+    const su2 = u * 20.0 + seedInt * 3.1;
+    const sv2 = v * 12.5 - seedInt * 1.9;
+    const cu2 = Math.floor(su2);
+    const cv2 = Math.floor(sv2);
+    if (hash2i(cu2 + 71, cv2 + 43) > 0.57) {
+      const fx = su2 - cu2 - (0.25 + 0.50 * hash2i(cu2 + 11, cv2 + 17));
+      const fy = sv2 - cv2 - (0.25 + 0.50 * hash2i(cu2 + 37, cv2 + 5));
+      const d2 = fx * fx + fy * fy;
+      if (d2 < 0.056) {
+        const d = (1 - d2 / 0.056) * 0.86;
+        if (d > dot) dot = d;
+      }
+    }
+  }
+  return dot;
+}
+
+// Build a right-handed orthonormal flower basis from (yaw, pitch, roll)
+function buildBasis(yaw, pitch, roll, out) {
+  const cy = Math.cos(yaw), sy = Math.sin(yaw);
+  const cp = Math.cos(pitch), sp = Math.sin(pitch);
+  const cr = Math.cos(roll), sr = Math.sin(roll);
+
+  const fx = sy * cp;
+  const fy = -sp;
+  const fz = cy * cp;
+
+  const rx0 = cy, rz0 = -sy;
+  const ux0 = sy * sp, uy0 = cp, uz0 = cy * sp;
+
+  out.rx = rx0 * cr + ux0 * sr;
+  out.ry = uy0 * sr;
+  out.rz = rz0 * cr + uz0 * sr;
+
+  out.ux = -rx0 * sr + ux0 * cr;
+  out.uy = uy0 * cr;
+  out.uz = -rz0 * sr + uz0 * cr;
+
+  out.fx = fx;
+  out.fy = fy;
+  out.fz = fz;
+}
+
+// ----------------------------------------------------------------------------
+//  Bouquet Botanical Specification: Lush Cohesive Florist Dome (ZERO Center Hole!)
+// ----------------------------------------------------------------------------
+
+// 5 Distinct, Countable Front-Facing 6-Pointed Stargazer Lilies
+// Center spacing >= 0.39-0.55 vs radius 0.248-0.275 so neighboring star tips only lightly kiss!
+const LILIES = [
+  {
+    // 0: Hero Top-Center Star
+    x: 0.00, y: 0.60, z: 0.28,
+    radius: 0.275,
+    yaw: 0.03, pitch: -0.06, roll: 0.22,
+    maxOpen: 1.04,
+    depthLit: 1.04,
+    bloomStart: 2.60, bloomDur: 1.85,
+    stemDelay: 0.00,
+    stemBaseX: -0.01, stemCtrlX: 0.02, stemCtrlY: 0.06, stemCtrlZ: -0.08,
+    phase: 0.4, seed: 11, tint: 0.00,
+  },
+  {
+    // 1: Mid-Left Star
+    x: -0.45, y: 0.36, z: 0.14,
+    radius: 0.252,
+    yaw: -0.20, pitch: -0.03, roll: 0.65,
+    maxOpen: 1.01,
+    depthLit: 0.90,
+    bloomStart: 3.15, bloomDur: 1.80,
+    stemDelay: 0.10,
+    stemBaseX: -0.04, stemCtrlX: -0.22, stemCtrlY: -0.04, stemCtrlZ: -0.02,
+    phase: 1.7, seed: 27, tint: -0.02,
+  },
+  {
+    // 2: Mid-Right Star
+    x: 0.46, y: 0.34, z: 0.16,
+    radius: 0.255,
+    yaw: 0.20, pitch: -0.03, roll: -0.24,
+    maxOpen: 1.02,
+    depthLit: 0.92,
+    bloomStart: 3.70, bloomDur: 1.80,
+    stemDelay: 0.14,
+    stemBaseX: 0.04, stemCtrlX: 0.22, stemCtrlY: -0.04, stemCtrlZ: -0.01,
+    phase: 3.1, seed: 43, tint: 0.02,
+  },
+  {
+    // 3: Lower-Left Forward Star
+    x: -0.27, y: 0.01, z: 0.32,
+    radius: 0.248,
+    yaw: -0.13, pitch: 0.05, roll: 0.88,
+    maxOpen: 1.00,
+    depthLit: 1.00,
+    bloomStart: 4.25, bloomDur: 1.75,
+    stemDelay: 0.22,
+    stemBaseX: -0.03, stemCtrlX: -0.14, stemCtrlY: -0.22, stemCtrlZ: 0.12,
+    phase: 4.4, seed: 59, tint: -0.02,
+  },
+  {
+    // 4: Lower-Right Forward Star
+    x: 0.28, y: 0.00, z: 0.34,
+    radius: 0.252,
+    yaw: 0.13, pitch: 0.04, roll: -0.60,
+    maxOpen: 1.02,
+    depthLit: 1.03,
+    bloomStart: 4.80, bloomDur: 1.85,
+    stemDelay: 0.28,
+    stemBaseX: 0.03, stemCtrlX: 0.15, stemCtrlY: -0.22, stemCtrlZ: 0.13,
+    phase: 5.5, seed: 74, tint: 0.02,
+  },
+];
+
+// Draw order front-most Z to back-most Z for maximum Early-Z rejection
+const LILY_DRAW_ORDER = [4, 3, 0, 2, 1];
+
+// 3 Closed Pink-Tipped Emerald Buds balanced gracefully around the upper crown
+const BUDS = [
+  {
+    // Upper-Left Crown Bud
+    x: -0.29, y: 0.77, z: -0.02,
+    dx: -0.30, dy: 0.94, dz: 0.12,
+    length: 0.22, radius: 0.068,
+    stemBaseX: -0.02, stemCtrlX: -0.16, stemCtrlY: 0.18, stemCtrlZ: -0.05,
+    stemDelay: 0.12, emergeStart: 1.95, emergeDur: 1.25,
+    phase: 2.3, pinkness: 0.82,
+  },
+  {
+    // Upper-Right Crown Bud
+    x: 0.28, y: 0.78, z: -0.01,
+    dx: 0.28, dy: 0.95, dz: 0.12,
+    length: 0.22, radius: 0.070,
+    stemBaseX: 0.02, stemCtrlX: 0.14, stemCtrlY: 0.20, stemCtrlZ: -0.05,
+    stemDelay: 0.06, emergeStart: 1.85, emergeDur: 1.30,
+    phase: 0.9, pinkness: 0.88,
+  },
+  {
+    // Outer-Right Silhouette Bud
+    x: 0.56, y: 0.55, z: 0.00,
+    dx: 0.54, dy: 0.82, dz: 0.14,
+    length: 0.20, radius: 0.064,
+    stemBaseX: 0.05, stemCtrlX: 0.30, stemCtrlY: 0.04, stemCtrlZ: -0.04,
+    stemDelay: 0.24, emergeStart: 2.20, emergeDur: 1.25,
+    phase: 3.9, pinkness: 0.86,
+  },
+];
+
+// Sweeping Emerald Lance Leaves + subtle darker center foliage nest tucked behind (0.00, 0.28, -0.10)
+const LEAVES = [
+  // Left outer sweeping leaves (tucked cleanly behind Lily 1 & 3 petals!)
+  { bx: -0.16, by: -0.16, bz: -0.03, dx: -0.90, dy: 0.32, dz: 0.04, len: 0.44, wid: 0.062, droop: 0.22, twist: 0.26, start: 0.70, phase: 0.5 },
+  { bx: -0.24, by: 0.06, bz: -0.06, dx: -0.92, dy: 0.38, dz: 0.02, len: 0.41, wid: 0.058, droop: 0.18, twist: -0.22, start: 0.95, phase: 1.6 },
+  { bx: -0.22, by: 0.38, bz: -0.09, dx: -0.74, dy: 0.66, dz: -0.06, len: 0.35, wid: 0.054, droop: 0.14, twist: 0.18, start: 1.22, phase: 2.8 },
+  // Right outer sweeping leaves (tucked cleanly behind Lily 2 & 4 petals!)
+  { bx: 0.17, by: -0.15, bz: -0.03, dx: 0.90, dy: 0.34, dz: 0.04, len: 0.44, wid: 0.062, droop: 0.23, twist: -0.24, start: 0.75, phase: 1.1 },
+  { bx: 0.25, by: 0.08, bz: -0.06, dx: 0.90, dy: 0.42, dz: 0.02, len: 0.40, wid: 0.056, droop: 0.17, twist: 0.22, start: 1.02, phase: 2.2 },
+  { bx: 0.20, by: 0.42, bz: -0.09, dx: 0.64, dy: 0.75, dz: -0.06, len: 0.34, wid: 0.054, droop: 0.14, twist: -0.20, start: 1.30, phase: 3.5 },
+  // Neat darker-emerald foliage cluster tucked behind dome center (0.00, 0.28, z = -0.10)
+  // Fills the inner gap lushly while keeping all 5 bright pink 6-pointed stars popping in front!
+  { bx: -0.06, by: 0.08, bz: -0.10, dx: -0.42, dy: 0.88, dz: -0.04, len: 0.42, wid: 0.072, droop: 0.12, twist: 0.18, start: 1.00, phase: 4.1, dark: 1 },
+  { bx: 0.00, by: 0.05, bz: -0.11, dx: 0.06, dy: 0.99, dz: -0.04, len: 0.46, wid: 0.078, droop: 0.10, twist: -0.12, start: 1.06, phase: 4.7, dark: 1 },
+  { bx: 0.07, by: 0.08, bz: -0.10, dx: 0.44, dy: 0.87, dz: -0.04, len: 0.42, wid: 0.072, droop: 0.12, twist: -0.18, start: 1.12, phase: 5.2, dark: 1 },
+  { bx: -0.02, by: 0.16, bz: -0.10, dx: -0.78, dy: 0.56, dz: -0.04, len: 0.34, wid: 0.066, droop: 0.14, twist: 0.24, start: 1.16, phase: 3.8, dark: 1 },
+  { bx: 0.03, by: 0.16, bz: -0.10, dx: 0.78, dy: 0.56, dz: -0.04, len: 0.34, wid: 0.066, droop: 0.14, twist: -0.24, start: 1.20, phase: 5.8, dark: 1 },
+  // Front collar-draping lower leaves (below Lily 3 & 4, hugging the purple collar!)
+  { bx: -0.14, by: -0.23, bz: 0.06, dx: -0.88, dy: 0.08, dz: 0.22, len: 0.35, wid: 0.054, droop: 0.22, twist: 0.28, start: 0.85, phase: 2.0 },
+  { bx: 0.15, by: -0.22, bz: 0.06, dx: 0.88, dy: 0.10, dz: 0.22, len: 0.34, wid: 0.052, droop: 0.22, twist: -0.26, start: 0.90, phase: 3.2 },
+];
+
+// Tucked Cream Envelope placement & dimensions (prominent, crisp, front-most Z!)
+const ENVELOPE = {
+  cx: 0.00,
+  cy: -0.305,
+  cz: 0.395,
+  halfW: 0.178,
+  halfH: 0.110,
+  tilt: -0.045,
+};
+
+// ----------------------------------------------------------------------------
+//  Main Factory
+// ----------------------------------------------------------------------------
+
+export function createBouquetModel(/* opts = {} */) {
+  let bufCols = 0;
+  let bufRows = 0;
+  let zBuf = null;
+  let idBuf = null;
+  let colorImg = null;
+  let idImg = null;
+  let colorData = null;
+  let idData = null;
+  let colorData32 = null;
+  let idData32 = null;
+
+  // Pre-allocated flat vertex scratch buffers (zero GC churn per frame)
+  const MAX_VERTS = 160;
+  const vWx = new Float32Array(MAX_VERTS);
+  const vWy = new Float32Array(MAX_VERTS);
+  const vWz = new Float32Array(MAX_VERTS);
+  const vSx = new Float32Array(MAX_VERTS);
+  const vSy = new Float32Array(MAX_VERTS);
+  const vSz = new Float32Array(MAX_VERTS);
+  const vU = new Float32Array(MAX_VERTS);
+  const vV = new Float32Array(MAX_VERTS);
+  const vLit = new Float32Array(MAX_VERTS);
+  const vSpec = new Float32Array(MAX_VERTS);
+  const vAux = new Float32Array(MAX_VERTS);
+
+  // Material uniform scratch state
+  let mSeed = 0;
+  let mOpen = 1;
+  let mOuterDim = 1;
+  let mDepthLit = 1;
+  let mTint = 0;
+  let mBudGreen = 0;
+  let mPaperTissue = 0;
+  let mPaperWaist = 0;
+  let mPaperTopBias = 0;
+  let mBudPink = 0.8;
+  let mEnvFade = 1;
+  let mEnvOpen = 0;
+  let mEnvInner = 0;
+  let mSatinMode = 0;
+  let mLeafShade = 1;
+  let mEnvHalo = 0;
+  let mEnvPx = 0;
+  let mEnvPy = 0;
+  let mEnvInvRx = 1;
+  let mEnvInvRy = 1;
+
+  const basis = { rx: 1, ry: 0, rz: 0, ux: 0, uy: 1, uz: 0, fx: 0, fy: 0, fz: 1 };
+  const proj = {
+    cols: 1,
+    rows: 1,
+    cellAspect: 0.72,
+    invAspect: 1 / 0.72,
+    scale: 40,
+    centerX: 50,
+    centerY: 50,
+    cosY: 1,
+    sinY: 0,
+    cosP: 1,
+    sinP: 0,
+    swayFade: 0,
+    time: 0,
+  };
+
+  function setupProjection(cols, rows, opts) {
+    const cellAspect = (opts && opts.cellAspect > 0.1 && opts.cellAspect < 3) ? opts.cellAspect : 0.72;
+    const parallaxX = clamp((opts && opts.parallaxX) || 0, -1, 1);
+    const parallaxY = clamp((opts && opts.parallaxY) || 0, -1, 1);
+    const time = (opts && Number.isFinite(opts.time)) ? opts.time : 0;
+
+    // Fit cleanly in safe zone (~11% top header .. ~88% bottom controls)
+    // on both wide desktop (~300x140) and narrow 375px phone (~140x210) with zero cropping!
+    const physW = cols * cellAspect;
+    const scaleByH = (rows * 0.76) / WORLD_HEIGHT;
+    const scaleByW = (physW * 0.90) / WORLD_WIDTH;
+    const scale = scaleByH < scaleByW ? scaleByH : scaleByW;
+
+    const yaw = parallaxX * 0.16;
+    const pitch = -parallaxY * 0.09;
+
+    proj.cols = cols;
+    proj.rows = rows;
+    proj.cellAspect = cellAspect;
+    proj.invAspect = 1 / cellAspect;
+    proj.scale = scale;
+    proj.centerX = cols * 0.5;
+    proj.centerY = rows * 0.488;
+    proj.cosY = Math.cos(yaw);
+    proj.sinY = Math.sin(yaw);
+    proj.cosP = Math.cos(pitch);
+    proj.sinP = Math.sin(pitch);
+    proj.time = time;
+    proj.swayFade = time === 0 ? 0 : Math.min(1, Math.abs(time) * 0.85);
+  }
+
+  const tmpPt = { x: 0, y: 0, z: 0, persp: 1 };
+  function projectPoint(wx, wy, wz, out = tmpPt) {
+    const x1 = wx * proj.cosY + wz * proj.sinY;
+    const z1 = -wx * proj.sinY + wz * proj.cosY;
+    const y2 = wy * proj.cosP - z1 * proj.sinP;
+    const z2 = wy * proj.sinP + z1 * proj.cosP;
+    const denom = CAM_DIST - z2;
+    const persp = CAM_DIST / (denom > 0.8 ? denom : 0.8);
+    out.x = proj.centerX + x1 * persp * proj.scale * proj.invAspect;
+    out.y = proj.centerY - y2 * persp * proj.scale;
+    out.z = z2;
+    out.persp = persp;
+    return out;
+  }
+
+  const tmpSway = { dx: 0, dy: 0, dz: 0 };
+  function evalSway(y, phase, amp = 1) {
+    if (proj.swayFade === 0) {
+      tmpSway.dx = 0;
+      tmpSway.dy = 0;
+      tmpSway.dz = 0;
+      return tmpSway;
+    }
+    const h = clamp((y + 0.52) / 1.55, 0, 1.15);
+    const flex = h * h * proj.swayFade * amp;
+    const t = proj.time;
+    const globalX = Math.sin(t * 0.95) * 0.017 + Math.sin(t * 0.43 + 0.8) * 0.008;
+    const localX = Math.sin(t * 1.45 + phase) * 0.010;
+    const localY = Math.cos(t * 1.25 + phase * 1.3) * 0.006;
+    const localZ = Math.sin(t * 1.12 + phase * 0.7 + 1.1) * 0.011;
+    tmpSway.dx = (globalX + localX) * flex;
+    tmpSway.dy = localY * flex;
+    tmpSway.dz = localZ * flex;
+    return tmpSway;
+  }
+
+  function ensureBuffers(colorCtx, idCtx, cols, rows) {
+    const count = cols * rows;
+    if (cols !== bufCols || rows !== bufRows || !zBuf) {
+      bufCols = cols;
+      bufRows = rows;
+      zBuf = new Float32Array(count);
+      idBuf = new Uint8Array(count);
+      if (colorCtx && typeof colorCtx.createImageData === 'function') {
+        colorImg = colorCtx.createImageData(cols, rows);
+      } else {
+        colorImg = { width: cols, height: rows, data: new Uint8ClampedArray(count * 4) };
+      }
+      if (idCtx && typeof idCtx.createImageData === 'function') {
+        idImg = idCtx.createImageData(cols, rows);
+      } else {
+        idImg = { width: cols, height: rows, data: new Uint8ClampedArray(count * 4) };
+      }
+      colorData = colorImg.data;
+      idData = idImg.data;
+      colorData32 = IS_LE ? new Uint32Array(colorData.buffer, colorData.byteOffset, count) : null;
+      idData32 = IS_LE ? new Uint32Array(idData.buffer, idData.byteOffset, count) : null;
+    }
+    zBuf.fill(-1e6);
+    idBuf.fill(0);
+    if (colorData32) {
+      colorData32.fill(0);
+      idData32.fill(0);
+    } else {
+      colorData.fill(0);
+      idData.fill(0);
+    }
+  }
+
+  // --------------------------------------------------------------------------
+  //  High-Speed Monomorphic Parametric Mesh Rasterizer (< 4ms at 300x145!)
+  // --------------------------------------------------------------------------
+
+  function rasterGrid(nu, nv, id, matType) {
+    const stride = nv + 1;
+    const cosY = proj.cosY, sinY = proj.sinY;
+    const cosP = proj.cosP, sinP = proj.sinP;
+    const scale = proj.scale, invAsp = proj.invAspect;
+    const cx0 = proj.centerX, cy0 = proj.centerY;
+    const isPetal = matType === MAT_PETAL;
+    const isBud = matType === MAT_BUD;
+
+    for (let i = 0; i <= nu; i++) {
+      const i0 = i > 0 ? i - 1 : 0;
+      const i1 = i < nu ? i + 1 : nu;
+      for (let j = 0; j <= nv; j++) {
+        const idx = i * stride + j;
+        const j0 = j > 0 ? j - 1 : 0;
+        const j1 = j < nv ? j + 1 : nv;
+
+        const ia = i0 * stride + j;
+        const ib = i1 * stride + j;
+        const ja = i * stride + j0;
+        const jb = i * stride + j1;
+
+        const dux = vWx[ib] - vWx[ia];
+        const duy = vWy[ib] - vWy[ia];
+        const duz = vWz[ib] - vWz[ia];
+
+        const dvx = vWx[jb] - vWx[ja];
+        const dvy = vWy[jb] - vWy[ja];
+        const dvz = vWz[jb] - vWz[ja];
+
+        const nx = duy * dvz - duz * dvy;
+        const ny = duz * dvx - dux * dvz;
+        const nz = dux * dvy - duy * dvx;
+
+        const nx1 = nx * cosY + nz * sinY;
+        const nz1 = -nx * sinY + nz * cosY;
+        const ny2 = ny * cosP - nz1 * sinP;
+        const nz2 = ny * sinP + nz1 * cosP;
+
+        const nLen = Math.sqrt(nx1 * nx1 + ny2 * ny2 + nz2 * nz2) || 1;
+        let vnx = nx1 / nLen;
+        let vny = ny2 / nLen;
+        let vnz = nz2 / nLen;
+
+        let backDim = 1.0;
+        if (vnz < 0) {
+          vnx = -vnx;
+          vny = -vny;
+          vnz = -vnz;
+          backDim = isPetal ? 0.92 : 0.85;
+        }
+
+        const ndl1 = vnx * L1X + vny * L1Y + vnz * L1Z;
+        const ndl2 = vnx * L2X + vny * L2Y + vnz * L2Z;
+        const ndh = vnx * H1X + vny * H1Y + vnz * H1Z;
+        const d1 = ndl1 > 0 ? ndl1 : 0;
+        const d2 = ndl2 > 0 ? ndl2 : 0;
+        const dh = ndh > 0 ? ndh : 0;
+
+        if (isPetal) {
+          vLit[idx] = (0.62 + 0.40 * d1 + 0.14 * d2) * backDim;
+        } else if (isBud) {
+          vLit[idx] = (0.62 + 0.44 * d1 + 0.18 * d2) * backDim;
+        } else {
+          vLit[idx] = (0.28 + 0.62 * d1 + 0.22 * d2) * backDim;
+        }
+        const sp = dh * dh;
+        vSpec[idx] = (sp * sp * sp * sp) * backDim;
+
+        const wx = vWx[idx], wy = vWy[idx], wz = vWz[idx];
+        const x1 = wx * cosY + wz * sinY;
+        const z1 = -wx * sinY + wz * cosY;
+        const y2 = wy * cosP - z1 * sinP;
+        const z2 = wy * sinP + z1 * cosP;
+        const denom = CAM_DIST - z2;
+        const persp = CAM_DIST / (denom > 0.8 ? denom : 0.8);
+
+        vSx[idx] = cx0 + x1 * persp * scale * invAsp;
+        vSy[idx] = cy0 - y2 * persp * scale;
+        vSz[idx] = z2;
+      }
+    }
+
+    for (let i = 0; i < nu; i++) {
+      const rowA = i * stride;
+      const rowB = rowA + stride;
+      for (let j = 0; j < nv; j++) {
+        const i00 = rowA + j;
+        const i10 = rowB + j;
+        const i01 = i00 + 1;
+        const i11 = i10 + 1;
+        rasterTri(i00, i10, i11, id, matType);
+        rasterTri(i00, i11, i01, id, matType);
+      }
+    }
+  }
+
+  function rasterTri(a, b, c, id, matType) {
+    const x0 = vSx[a], y0 = vSy[a], z0 = vSz[a];
+    const x1 = vSx[b], y1 = vSy[b], z1 = vSz[b];
+    const x2 = vSx[c], y2 = vSy[c], z2 = vSz[c];
+
+    const area = (x1 - x0) * (y2 - y0) - (x2 - x0) * (y1 - y0);
+    if (area > -1e-5 && area < 1e-5) return;
+    const invArea = 1 / area;
+
+    const minX = x0 < x1 ? (x0 < x2 ? x0 : x2) : (x1 < x2 ? x1 : x2);
+    const maxX = x0 > x1 ? (x0 > x2 ? x0 : x2) : (x1 > x2 ? x1 : x2);
+    const minY = y0 < y1 ? (y0 < y2 ? y0 : y2) : (y1 < y2 ? y1 : y2);
+    const maxY = y0 > y1 ? (y0 > y2 ? y0 : y2) : (y1 > y2 ? y1 : y2);
+
+    const ix0 = minX > 0 ? Math.floor(minX) : 0;
+    const ix1 = maxX < bufCols - 1 ? Math.ceil(maxX) : bufCols - 1;
+    const iy0 = minY > 0 ? Math.floor(minY) : 0;
+    const iy1 = maxY < bufRows - 1 ? Math.ceil(maxY) : bufRows - 1;
+    if (ix0 > ix1 || iy0 > iy1) return;
+
+    const u0 = vU[a], u1 = vU[b], u2 = vU[c];
+    const vv0 = vV[a], vv1 = vV[b], vv2 = vV[c];
+    const l0 = vLit[a], l1 = vLit[b], l2 = vLit[c];
+    const s0 = vSpec[a], s1 = vSpec[b], s2 = vSpec[c];
+    const a0 = vAux[a], a1 = vAux[b], a2 = vAux[c];
+
+    const dw0dx = -(y2 - y1) * invArea;
+    const dw0dy = (x2 - x1) * invArea;
+    const dw2dx = -(y1 - y0) * invArea;
+    const dw2dy = (x1 - x0) * invArea;
+
+    // Incremental depth stepping cuts per-pixel math on Early-Z rejections!
+    const z01 = z0 - z1;
+    const z21 = z2 - z1;
+    const dzdx = dw0dx * z01 + dw2dx * z21;
+    const dzdy = dw0dy * z01 + dw2dy * z21;
+
+    const sxStart = ix0 + 0.5;
+    const syStart = iy0 + 0.5;
+    let w0Row = ((x2 - x1) * (syStart - y1) - (y2 - y1) * (sxStart - x1)) * invArea;
+    let w2Row = ((x1 - x0) * (syStart - y0) - (y1 - y0) * (sxStart - x0)) * invArea;
+    let zRow = z1 + w0Row * z01 + w2Row * z21;
+
+    const c32 = colorData32;
+
+    for (let py = iy0; py <= iy1; py++) {
+      let w0 = w0Row;
+      let w2 = w2Row;
+      let z = zRow;
+      const rowOff = py * bufCols;
+      for (let px = ix0; px <= ix1; px++) {
+        if (w0 >= -0.002 && w2 >= -0.002 && w0 + w2 <= 1.002) {
+          const idx = rowOff + px;
+          if (z >= zBuf[idx]) {
+            const w1 = 1 - w0 - w2;
+            const u = w0 * u0 + w1 * u1 + w2 * u2;
+            const v = w0 * vv0 + w1 * vv1 + w2 * vv2;
+            const lit = w0 * l0 + w1 * l1 + w2 * l2;
+            const spec = w0 * s0 + w1 * s1 + w2 * s2;
+
+            let r = 0, g = 0, bb = 0;
+
+            if (matType === MAT_PETAL) {
+              // ============================================================
+              //  STARGAZER PINK ORIENTAL LILY BOTANICAL SHADER
+              // ============================================================
+              const av = v < 0 ? -v : v;
+              // Crisp continuous luminous snow-white ruffled border defining every star petal cleanly!
+              const ruffleOff = (w0 * a0 + w1 * a1 + w2 * a2) * 0.028;
+              const edgeT = clamp((av - (0.80 + ruffleOff)) * 10.0, 0, 1);
+              const edgeMask = edgeT * edgeT * (3 - 2 * edgeT);
+              const tipT = clamp((u - 0.88) * 11.5, 0, 1);
+              const tipMask = tipT * tipT * (3 - 2 * tipT);
+              const whiteRim = edgeMask > tipMask ? edgeMask : tipMask;
+
+              // Compact radiant golden-lime star heart (u < 0.17, midVein fading cleanly by u = 0.22!)
+              const tU = clamp((0.17 - u) * 6.6, 0, 1);
+              const tV = clamp((0.68 - av) * 1.75, 0, 1);
+              const throatStar = tU * tU * (3 - 2 * tU) * tV * tV * (3 - 2 * tV);
+              const midVein = (1 / (1 + av * av * 54)) * clamp((0.22 - u) * 5.2, 0, 1);
+              const throatMask = clamp(throatStar + midVein * 0.72, 0, 1);
+
+              // Velvety magenta-rose central midrib accent (u > 0.20) giving clean 3D fold shading
+              const midribDepth = (1 / (1 + av * av * 16)) * clamp((u - 0.20) * 3.2, 0, 1) * (1 - tipMask);
+
+              // Pure, silky, saturated Stargazer hot-pink / magenta-rose (#ff2f8c -> #ff78bd) across 88% of petal!
+              r = 255 - midribDepth * 44 + mTint * 16;
+              g = 46 + av * av * 74 - midribDepth * 22 + mTint * 22;
+              bb = 140 + av * 52 - midribDepth * 38;
+
+              if (throatMask > 0.01) {
+                const goldCore = clamp((0.12 - u) * 8.5, 0, 1);
+                r += ((226 + 29 * goldCore) - r) * throatMask;
+                g += ((255 - 10 * goldCore) - g) * throatMask;
+                bb += ((74 + 18 * goldCore) - bb) * throatMask;
+              }
+
+              if (whiteRim > 0.01) {
+                r += (255 - r) * whiteRim;
+                g += (244 - g) * whiteRim;
+                bb += (251 - bb) * whiteRim;
+              }
+
+              // Subtle neat deep-magenta papillae freckles (rgb(120, 10, 56), NOT dark black speckles!)
+              if (u > 0.16 && u < 0.46 && av < 0.44 && mOpen > 0.24) {
+                const spot = freckleSpot(u, v, mSeed);
+                if (spot > 0.14) {
+                  const sFade = clamp((u - 0.16) * 12, 0, 1) * clamp((0.46 - u) * 9.0, 0, 1) *
+                    clamp((0.44 - av) * 6.0, 0, 1) * clamp((mOpen - 0.24) * 3.8, 0, 1);
+                  const sAmt = clamp(spot * sFade * 0.85, 0, 0.85);
+                  r += (120 - r) * sAmt;
+                  g += (10 - g) * sAmt;
+                  bb += (56 - bb) * sAmt;
+                }
+              }
+
+              // Seamless green-to-pink transition while emerging as a closed bud
+              if (mBudGreen > 0.01) {
+                const greenZone = clamp((0.62 - u) * 1.9, 0, 1) * mBudGreen;
+                r += (54 - r) * greenZone;
+                g += (208 - g) * greenZone;
+                bb += (92 - bb) * greenZone;
+              }
+
+              const whorlAo = mOuterDim + (1 - mOuterDim) * clamp((u - 0.15) * 2.4, 0, 1);
+              const baseShadow = 0.78 + 0.22 * clamp(u * 5.8, 0, 1);
+              const litFinal = clamp(
+                (lit * whorlAo * baseShadow * mDepthLit) * (1 - whiteRim * 0.10) + whiteRim * 0.24 + throatMask * 0.20,
+                0.30, 1.20
+              );
+              r = r * litFinal + spec * 36;
+              g = g * litFinal + spec * 24;
+              bb = bb * litFinal + spec * 34;
+            } else if (matType === MAT_PAPER) {
+              // ============================================================
+              //  SCULPTED FOLDED ROYAL-VIOLET ORIGAMI WRAPPING PAPER
+              // ============================================================
+              const av = v < 0 ? -v : v;
+              const pleatVal = w0 * a0 + w1 * a1 + w2 * a2;
+              const eV = clamp((av - 0.87) * 8.5, 0, 1);
+              const eU = clamp((u - 0.89) * 10.0, 0, 1);
+              const edgeBorder = eV > eU ? eV : eU;
+
+              // Sharp origami crease contrast: #2c1059 valleys -> #7d4ce0 royal violet -> #d8baff crisp ridges!
+              const ridgePos = pleatVal > 0.25 ? (pleatVal - 0.25) * 1.33 : 0;
+              const ridgeHi = ridgePos * ridgePos * 0.62;
+              const valleyNeg = pleatVal < -0.15 ? (-0.15 - pleatVal) * 1.18 : 0;
+              const valleyAo = valleyNeg * 0.48;
+
+              let waistDim = 1.0;
+              if (mPaperWaist > 0 && u < 0.24) {
+                waistDim = 0.56 + 0.44 * (u * 4.17);
+              }
+              const topFoldHi = mPaperTopBias > 0 && u > 0.82 ? (u - 0.82) * 1.8 : 0;
+              const shade = clamp(lit * 0.80 * waistDim + ridgeHi - valleyAo + topFoldHi, 0.08, 1.20);
+
+              if (mPaperTissue > 0) {
+                r = 26 + 52 * shade + edgeBorder * 28;
+                g = 10 + 28 * shade + edgeBorder * 24;
+                bb = 62 + 88 * shade + edgeBorder * 36;
+              } else {
+                const innerPocketDim = (mPaperTopBias > 0 && u > 0.55) ? (1 - clamp((u - 0.55) * 0.80, 0, 0.32)) : 1.0;
+                const shOuter = shade * innerPocketDim;
+                r = 34 + 106 * shOuter + edgeBorder * 110 + ridgeHi * 66 + spec * 24;
+                g = 12 + 64 * shOuter + edgeBorder * 114 + ridgeHi * 56 + spec * 20;
+                bb = 80 + 156 * shOuter + edgeBorder * 70 + ridgeHi * 44 + spec * 22;
+              }
+
+              // Soft drop-shadow halo on purple wrap right behind ENVELOPE so cream envelope pops crisply!
+              if (mEnvHalo > 0) {
+                const edx = (px + 0.5 - mEnvPx) * mEnvInvRx;
+                const edy = (py + 0.5 - mEnvPy) * mEnvInvRy;
+                const ed2 = edx * edx + edy * edy;
+                if (ed2 < 1.0) {
+                  const haloDim = 0.38 + 0.62 * ed2 * ed2;
+                  r *= haloDim;
+                  g *= haloDim;
+                  bb *= haloDim;
+                }
+              }
+            } else if (matType === MAT_SATIN) {
+              // ============================================================
+              //  VIVID LUSTROUS ORCHID-PINK SATIN RIBBON & BOW (#ff4fa0 -> #ffb8dc)
+              // ============================================================
+              const sv = mSatinMode === 1 ? (u * 2 - 1) : v;
+              const av = sv < 0 ? -sv : sv;
+              const sheen = (1 - av * av) * 0.32 + spec * 0.45;
+              const edgeTrim = av > 0.80 ? (av - 0.80) * 0.95 : 0;
+              const pinch = mSatinMode === -1 ? (0.50 + 0.50 * (w0 * a0 + w1 * a1 + w2 * a2)) : 1.0;
+              const sh = clamp((lit * 0.78 + sheen + edgeTrim) * pinch, 0.24, 1.15);
+              r = 186 + 69 * sh;
+              g = 22 + 102 * sh + spec * 48;
+              bb = 104 + 92 * sh + spec * 36;
+            } else if (matType === MAT_LEAF) {
+              // ============================================================
+              //  BOTANICAL EMERALD LANCE LEAF WITH LUMINOUS MID-VEIN
+              // ============================================================
+              const av = v < 0 ? -v : v;
+              const vein = (1 / (1 + av * av * 38)) * (1 - 0.35 * u);
+              const edgeHi = av > 0.80 ? (av - 0.80) * 1.2 : 0;
+              const tipFresh = u > 0.55 ? (u - 0.55) * 0.42 : 0;
+              const shade = clamp(lit * (0.78 + 0.24 * u) + edgeHi, 0.22, 1.16);
+              const baseAo = (u < 0.24 ? (0.74 + 0.26 * (u * 4.17)) : 1.0) * mLeafShade;
+              r = (20 + 48 * shade + vein * 82 + tipFresh * 38 + spec * 36) * baseAo;
+              g = (94 + 134 * shade + vein * 68 + tipFresh * 30 + spec * 46) * baseAo;
+              bb = (46 + 76 * shade + vein * 34 + tipFresh * 16 + spec * 24) * baseAo;
+            } else if (matType === MAT_BUD) {
+              // ============================================================
+              //  VIBRANT SATURATED RIBBED BUD (EMERALD -> CHARTREUSE -> ROSE-PINK!)
+              // ============================================================
+              const ribSeam = w0 * a0 + w1 * a1 + w2 * a2;
+              const tipWhite = clamp((u - 0.86) * 7.0, 0, 1);
+              if (u < 0.42) {
+                const k = clamp(u / 0.42, 0, 1);
+                r = 38 + 134 * k;
+                g = 198 + 46 * k;
+                bb = 84 + 14 * k;
+              } else {
+                const k = clamp(((u - 0.42) / 0.50) * mBudPink, 0, 1);
+                r = 172 + 83 * k;
+                g = 244 - 182 * k;
+                bb = 98 + 86 * k;
+              }
+              if (tipWhite > 0.01) {
+                r += (255 - r) * tipWhite;
+                g += (226 - g) * tipWhite;
+                bb += (242 - bb) * tipWhite;
+              }
+              const sh = clamp(lit * (0.98 - ribSeam * 0.22) + tipWhite * 0.14, 0.42, 1.18);
+              r = r * sh + spec * 36;
+              g = g * sh + spec * 30;
+              bb = bb * sh + spec * 34;
+            } else if (matType === MAT_ENV_BODY) {
+              // ============================================================
+              //  CRISP CREAM ENVELOPE POCKET (#fff0e2) WITH DARK WARM-TAUPE BORDER & FOLDS (#8c5e54)
+              // ============================================================
+              const au = u < 0 ? -u : u;
+              const av = v < 0 ? -v : v;
+              // Crisp warm-taupe border outline around rectangle so envelope reads 100% cleanly!
+              const border = (au > 0.90 || av > 0.86) ? 1 : 0;
+              // Bottom diagonal fold lines from (-1, -1) and (+1, -1) meeting near center
+              const diagDist = Math.abs((v + 1) - (1 - au) * 1.05);
+              const crease = (v < 0.18 && diagDist < 0.13) ? (1 - diagDist * 7.69) : 0;
+              const panelShade = (v + 1) < (1 - au) * 1.05 ? 0.90 : 0.98;
+              const pocketShadow = (mEnvOpen > 0.01 && v > 0.42 && au < 0.86)
+                ? mEnvOpen * clamp((v - 0.42) * 1.9, 0, 1) * 0.40
+                : 0;
+
+              r = 255 * panelShade;
+              g = 240 * panelShade;
+              bb = 226 * panelShade;
+              if (border) {
+                r = 140; g = 94; bb = 84;
+              } else if (crease > 0.02) {
+                const cAmt = crease * 0.92;
+                r += (130 - r) * cAmt;
+                g += (82 - g) * cAmt;
+                bb += (74 - bb) * cAmt;
+              }
+              const sh = clamp((0.88 + 0.14 * lit - pocketShadow) * mEnvFade, 0.18, 1.10);
+              r *= sh; g *= sh; bb *= sh;
+            } else if (matType === MAT_ENV_FLAP) {
+              // ============================================================
+              //  3D HINGED TRIANGULAR TOP FLAP WITH CRISP DARK TAUPE V-LINES (#8c5e54)
+              // ============================================================
+              const au = u < 0 ? -u : u;
+              const vBorder = au > 0.80 ? clamp((au - 0.80) * 5.2, 0, 1) : 0;
+              const topEdge = v < 0.12 ? 1 : 0;
+              r = mEnvInner > 0 ? 232 : 255;
+              g = mEnvInner > 0 ? 202 : 244;
+              bb = mEnvInner > 0 ? 188 : 230;
+              if (topEdge) {
+                r = 144; g = 96; bb = 86;
+              } else if (vBorder > 0.04) {
+                const bAmt = vBorder * 0.94;
+                r += (126 - r) * bAmt;
+                g += (78 - g) * bAmt;
+                bb += (70 - bb) * bAmt;
+              }
+              const sh = clamp((0.92 + 0.12 * lit) * mEnvFade, 0.20, 1.12);
+              r *= sh; g *= sh; bb *= sh;
+            } else if (matType === MAT_ENV_LETTER) {
+              // ============================================================
+              //  RISING IVORY LETTER CARD WITH ROSE HANDWRITTEN LINES
+              // ============================================================
+              const au = u < 0 ? -u : u;
+              const border = (au > 0.90 || v > 0.90) ? 1 : 0;
+              const textLine = (!border && au < 0.72 && v > 0.16 && v < 0.84 && ((v * 6.5) % 1) > 0.64) ? 1 : 0;
+              if (border) {
+                r = 176; g = 132; bb = 128;
+              } else if (textLine) {
+                r = 186; g = 92; bb = 128;
+              } else {
+                r = 255; g = 250; bb = 242;
+              }
+              const sh = clamp((0.94 + 0.08 * lit) * mEnvFade, 0.25, 1.12);
+              r *= sh; g *= sh; bb *= sh;
+            }
+
+            zBuf[idx] = z;
+            idBuf[idx] = id;
+            const cr = r < 0 ? 0 : r > 255 ? 255 : r | 0;
+            const cg = g < 0 ? 0 : g > 255 ? 255 : g | 0;
+            const cb = bb < 0 ? 0 : bb > 255 ? 255 : bb | 0;
+            if (c32) {
+              c32[idx] = 0xff000000 | (cb << 16) | (cg << 8) | cr;
+            } else {
+              const o = idx << 2;
+              colorData[o] = cr;
+              colorData[o + 1] = cg;
+              colorData[o + 2] = cb;
+              colorData[o + 3] = 255;
+            }
+          }
+        }
+        w0 += dw0dx;
+        w2 += dw2dx;
+        z += dzdx;
+      }
+      w0Row += dw0dy;
+      w2Row += dw2dy;
+      zRow += dzdy;
+    }
+  }
+
+  // --------------------------------------------------------------------------
+  //  Z-Buffered Aspect-Corrected 3D Ellipsoid & Curved Cylindrical Tube
+  // --------------------------------------------------------------------------
+
+  function stampEllipsoid(wx, wy, wz, rxW, ryW, rot2d, id, rBase, gBase, bBase, rHi, gHi, bHi) {
+    const p = projectPoint(wx, wy, wz);
+    const s = p.persp * proj.scale;
+    const rxPhys = Math.max(0.65, rxW * s);
+    const ryPhys = Math.max(0.65, ryW * s);
+    const maxPhys = rxPhys > ryPhys ? rxPhys : ryPhys;
+    const padX = Math.ceil(maxPhys * proj.invAspect) + 1;
+    const padY = Math.ceil(maxPhys) + 1;
+
+    const ix0 = Math.max(0, Math.floor(p.x - padX));
+    const ix1 = Math.min(bufCols - 1, Math.ceil(p.x + padX));
+    const iy0 = Math.max(0, Math.floor(p.y - padY));
+    const iy1 = Math.min(bufRows - 1, Math.ceil(p.y + padY));
+
+    const ca = Math.cos(rot2d), sa = Math.sin(rot2d);
+    const invRx = 1 / rxPhys;
+    const invRy = 1 / ryPhys;
+    const zRad = (rxW + ryW) * 0.5;
+    const cAsp = proj.cellAspect;
+    const c32 = colorData32;
+
+    for (let py = iy0; py <= iy1; py++) {
+      const dyP = py + 0.5 - p.y;
+      const rowOff = py * bufCols;
+      for (let px = ix0; px <= ix1; px++) {
+        const dxP = (px + 0.5 - p.x) * cAsp;
+        const lx = (dxP * ca + dyP * sa) * invRx;
+        const ly = (-dxP * sa + dyP * ca) * invRy;
+        const d2 = lx * lx + ly * ly;
+        if (d2 > 1) continue;
+        const nz = Math.sqrt(1 - d2);
+        const z = p.z + nz * zRad;
+        const idx = rowOff + px;
+        if (z < zBuf[idx]) continue;
+
+        const dLit = -lx * 0.35 - ly * 0.50 + nz * 0.79;
+        const ndl = clamp(0.52 + 0.54 * (dLit > 0 ? dLit : 0), 0, 1.15);
+        const hLit = -lx * 0.25 - ly * 0.45 + nz * 0.85;
+        const h2 = hLit > 0 ? hLit * hLit : 0;
+        const hi = h2 * h2 * h2;
+
+        zBuf[idx] = z;
+        idBuf[idx] = id;
+        const r = rBase * ndl + (rHi - rBase) * hi;
+        const g = gBase * ndl + (gHi - gBase) * hi;
+        const b = bBase * ndl + (bHi - bBase) * hi;
+        const cr = r < 0 ? 0 : r > 255 ? 255 : r | 0;
+        const cg = g < 0 ? 0 : g > 255 ? 255 : g | 0;
+        const cb = b < 0 ? 0 : b > 255 ? 255 : b | 0;
+        if (c32) {
+          c32[idx] = 0xff000000 | (cb << 16) | (cg << 8) | cr;
+        } else {
+          const o = idx << 2;
+          colorData[o] = cr;
+          colorData[o + 1] = cg;
+          colorData[o + 2] = cb;
+          colorData[o + 3] = 255;
+        }
+      }
+    }
+  }
+
+  const ptA = { x: 0, y: 0, z: 0 };
+  const ptB = { x: 0, y: 0, z: 0 };
+  const spA = { x: 0, y: 0, z: 0, persp: 1 };
+  const spB = { x: 0, y: 0, z: 0, persp: 1 };
+
+  function drawTube3D(evalCurve, maxU, steps, rStart, rEnd, id, rDark, gDark, bDark, rLit, gLit, bLit) {
+    if (maxU <= 0.002) return;
+    const actualSteps = Math.max(2, Math.ceil(steps * maxU));
+    const cAsp = proj.cellAspect;
+    const invAsp = proj.invAspect;
+    const invScale = 1 / proj.scale;
+    const c32 = colorData32;
+
+    evalCurve(0, ptA);
+    projectPoint(ptA.x, ptA.y, ptA.z, spA);
+
+    for (let s = 1; s <= actualSteps; s++) {
+      const u1 = (s / actualSteps) * maxU;
+      const u0 = ((s - 1) / actualSteps) * maxU;
+      evalCurve(u1, ptB);
+      projectPoint(ptB.x, ptB.y, ptB.z, spB);
+
+      const x0 = spA.x, y0 = spA.y, z0 = spA.z;
+      const x1 = spB.x, y1 = spB.y, z1 = spB.z;
+      const rad0 = Math.max(0.52, mix(rStart, rEnd, u0) * spA.persp * proj.scale);
+      const rad1 = Math.max(0.52, mix(rStart, rEnd, u1) * spB.persp * proj.scale);
+      const maxR = rad0 > rad1 ? rad0 : rad1;
+
+      const padX = Math.ceil(maxR * invAsp) + 1;
+      const padY = Math.ceil(maxR) + 1;
+      const ix0 = Math.max(0, Math.floor((x0 < x1 ? x0 : x1) - padX));
+      const ix1 = Math.min(bufCols - 1, Math.ceil((x0 > x1 ? x0 : x1) + padX));
+      const iy0 = Math.max(0, Math.floor((y0 < y1 ? y0 : y1) - padY));
+      const iy1 = Math.min(bufRows - 1, Math.ceil((y0 > y1 ? y0 : y1) + padY));
+
+      const segDx = (x1 - x0) * cAsp;
+      const segDy = y1 - y0;
+      const segLen2 = segDx * segDx + segDy * segDy;
+      const invSegLen2 = segLen2 > 1e-6 ? 1 / segLen2 : 0;
+      const segLen = Math.sqrt(segLen2) || 1;
+      const perpX = -segDy / segLen;
+      const perpY = segDx / segLen;
+
+      for (let py = iy0; py <= iy1; py++) {
+        const qy = py + 0.5 - y0;
+        const rowOff = py * bufCols;
+        for (let px = ix0; px <= ix1; px++) {
+          const qx = (px + 0.5 - x0) * cAsp;
+          const tSeg = invSegLen2 > 0 ? clamp((qx * segDx + qy * segDy) * invSegLen2, 0, 1) : 0;
+          const ex = qx - segDx * tSeg;
+          const ey = qy - segDy * tSeg;
+          const rCur = rad0 + (rad1 - rad0) * tSeg;
+          const d2 = (ex * ex + ey * ey) / (rCur * rCur);
+          if (d2 > 1) continue;
+
+          const nz = Math.sqrt(1 - d2);
+          const z = z0 + (z1 - z0) * tSeg + nz * rCur * invScale * 0.7;
+          const idx = rowOff + px;
+          if (z < zBuf[idx]) continue;
+
+          const side = (ex * perpX + ey * perpY) / rCur;
+          const shade = clamp(0.34 + 0.50 * nz - 0.26 * side, 0.18, 1.08);
+          const tipLift = 0.90 + 0.14 * (u0 + (u1 - u0) * tSeg);
+
+          zBuf[idx] = z;
+          idBuf[idx] = id;
+          const r = mix(rDark, rLit, shade) * tipLift;
+          const g = mix(gDark, gLit, shade) * tipLift;
+          const b = mix(bDark, bLit, shade) * tipLift;
+          const cr = r < 0 ? 0 : r > 255 ? 255 : r | 0;
+          const cg = g < 0 ? 0 : g > 255 ? 255 : g | 0;
+          const cb = b < 0 ? 0 : b > 255 ? 255 : b | 0;
+          if (c32) {
+            c32[idx] = 0xff000000 | (cb << 16) | (cg << 8) | cr;
+          } else {
+            const o = idx << 2;
+            colorData[o] = cr;
+            colorData[o + 1] = cg;
+            colorData[o + 2] = cb;
+            colorData[o + 3] = 255;
+          }
+        }
+      }
+
+      spA.x = spB.x; spA.y = spB.y; spA.z = spB.z; spA.persp = spB.persp;
+    }
+  }
+
+  // --------------------------------------------------------------------------
+  //  1. Curved Emerald Stems & 3D Lance Leaves (ID.STEM)
+  // --------------------------------------------------------------------------
+
+  function evalQuadraticStem(bx, by, bz, cx, cy, cz, ex, ey, ez, phase, u, out) {
+    const iu = 1 - u;
+    const x = iu * iu * bx + 2 * iu * u * cx + u * u * ex;
+    const y = iu * iu * by + 2 * iu * u * cy + u * u * ey;
+    const z = iu * iu * bz + 2 * iu * u * cz + u * u * ez;
+    const sw = evalSway(y, phase, 1);
+    out.x = x + sw.dx;
+    out.y = y + sw.dy;
+    out.z = z + sw.dz;
+  }
+
+  function renderStemsAndLeaves(t) {
+    // A) 5 Lily Stems
+    for (let i = 0; i < LILIES.length; i++) {
+      const f = LILIES[i];
+      const prog = easeOutCubic(clamp((t - f.stemDelay) / 1.95, 0, 1));
+      if (prog <= 0.01) continue;
+
+      buildBasis(f.yaw, f.pitch, f.roll, basis);
+      const ex = f.x - basis.fx * 0.05;
+      const ey = f.y - basis.fy * 0.05 - 0.02;
+      const ez = f.z - basis.fz * 0.05;
+
+      drawTube3D(
+        (u, out) => evalQuadraticStem(f.stemBaseX, -0.78, -0.04, f.stemCtrlX, f.stemCtrlY, f.stemCtrlZ, ex, ey, ez, f.phase, u, out),
+        prog, 10, 0.018, 0.013, ID.STEM,
+        18, 92, 46, 84, 236, 134
+      );
+    }
+
+    // B) 3 Bud Stems
+    for (let i = 0; i < BUDS.length; i++) {
+      const b = BUDS[i];
+      const prog = easeOutCubic(clamp((t - b.stemDelay) / 1.90, 0, 1));
+      if (prog <= 0.01) continue;
+
+      drawTube3D(
+        (u, out) => evalQuadraticStem(b.stemBaseX, -0.76, -0.05, b.stemCtrlX, b.stemCtrlY, b.stemCtrlZ, b.x, b.y, b.z, b.phase, u, out),
+        prog, 9, 0.016, 0.013, ID.STEM,
+        22, 102, 52, 92, 242, 142
+      );
+    }
+
+    // C) 10 Sweeping 3D Lance Leaves
+    const NU = 6, NV = 4, stride = NV + 1;
+    for (let li = 0; li < LEAVES.length; li++) {
+      const lf = LEAVES[li];
+      const prog = easeOutCubic(clamp((t - lf.start) / 1.05, 0, 1));
+      if (prog <= 0.02) continue;
+
+      const dLen = Math.hypot(lf.dx, lf.dy, lf.dz) || 1;
+      const ax = lf.dx / dLen, ay = lf.dy / dLen, az = lf.dz / dLen;
+      let sx = ay, sy = -ax;
+      const sLen = Math.hypot(sx, sy) || 1;
+      sx /= sLen; sy /= sLen;
+      const nx = sy * az;
+      const ny = -sx * az;
+      const nz = sx * ay - sy * ax;
+
+      const ct = Math.cos(lf.twist), st = Math.sin(lf.twist);
+      const rx = sx * ct + nx * st;
+      const ry = sy * ct + ny * st;
+      const rz = nz * st;
+      const ux = -sx * st + nx * ct;
+      const uy = -sy * st + ny * ct;
+      const uz = nz * ct;
+
+      const curLen = lf.len * prog;
+      const curWid = lf.wid * (0.35 + 0.65 * prog);
+      const uncurl = 1 - prog;
+
+      for (let i = 0; i <= NU; i++) {
+        const u = i / NU;
+        const wProf = Math.pow(Math.sin(u * PI), 0.72) * (1 - 0.16 * u) + 0.03 * (1 - u);
+        const halfW = curWid * wProf;
+        const archDroop = (lf.droop + uncurl * 0.18) * u * u * curLen;
+        const archOut = Math.sin(u * PI) * 0.045 * curLen;
+
+        const cx = lf.bx + ax * (curLen * u) + ux * archOut;
+        const cy = lf.by + ay * (curLen * u) - archDroop + uy * archOut;
+        const cz = lf.bz + az * (curLen * u) + uz * archOut;
+
+        const sw = evalSway(cy, lf.phase, 1.05);
+        const bcx = cx + sw.dx, bcy = cy + sw.dy, bcz = cz + sw.dz;
+
+        for (let j = 0; j <= NV; j++) {
+          const v = (j / NV) * 2 - 1;
+          const idx = i * stride + j;
+          const vFold = Math.abs(v) * 0.018 * curLen * Math.sin(u * PI);
+          vWx[idx] = bcx + rx * (v * halfW) + ux * vFold;
+          vWy[idx] = bcy + ry * (v * halfW) + uy * vFold;
+          vWz[idx] = bcz + rz * (v * halfW) + uz * vFold;
+          vU[idx] = u;
+          vV[idx] = v;
+        }
+      }
+
+      mLeafShade = lf.dark ? 0.58 : 1.0;
+      rasterGrid(NU, NV, ID.STEM, MAT_LEAF);
+    }
+  }
+
+  // --------------------------------------------------------------------------
+  //  2. Sculpted Folded Purple Origami Wrapping Paper & Rose-Pink Satin Ribbon
+  // --------------------------------------------------------------------------
+
+  function renderWrapBack(t) {
+    const prog = easeOutCubic(clamp((t - 0.90) / 1.75, 0, 1));
+    if (prog <= 0.02) return;
+
+    mEnvHalo = 0;
+    const NU = 6, NV = 7, stride = NV + 1;
+
+    // Crisp triangular origami purple wings flaring gracefully behind the lower lilies!
+    const panels = [
+      {
+        bx0: -0.13, bx1: -0.01, by: -0.47, bz: -0.12,
+        tx0: -0.56, tx1: -0.16, ty0: -0.02, ty1: 0.24, tz: -0.22,
+        pleatFreq: 2.5, pleatAmp: 0.042, tissue: 0, phase: 0.6,
+      },
+      {
+        bx0: 0.01, bx1: 0.13, by: -0.47, bz: -0.11,
+        tx0: 0.16, tx1: 0.56, ty0: 0.25, ty1: -0.01, tz: -0.20,
+        pleatFreq: 2.5, pleatAmp: 0.042, tissue: 0, phase: 1.7,
+      },
+      {
+        bx0: -0.12, bx1: 0.12, by: -0.45, bz: -0.09,
+        tx0: -0.36, tx1: 0.36, ty0: 0.04, ty1: 0.06, tz: -0.14,
+        pleatFreq: 3.0, pleatAmp: 0.028, tissue: 1, phase: 2.4,
+      },
+    ];
+
+    mPaperWaist = 0;
+    mPaperTopBias = 1;
+
+    for (let p = 0; p < panels.length; p++) {
+      const sp = panels[p];
+      const pProg = easeOutCubic(clamp(prog * 1.15 - p * 0.07, 0, 1));
+      if (pProg <= 0.02) continue;
+
+      for (let i = 0; i <= NU; i++) {
+        const u = i / NU;
+        const ug = u * pProg;
+        const flare = Math.pow(ug, 0.86);
+        for (let j = 0; j <= NV; j++) {
+          const vt = j / NV;
+          const v = vt * 2 - 1;
+          const idx = i * stride + j;
+
+          const bx = mix(sp.bx0, sp.bx1, vt);
+          const tx = mix(sp.tx0, sp.tx1, vt);
+          const topArch = Math.sin(vt * PI) * 0.04;
+          const ty = mix(sp.ty0, sp.ty1, vt) + topArch;
+
+          const pWave = Math.sin(v * PI * sp.pleatFreq + sp.phase);
+          const wx = mix(bx, tx, flare);
+          const wy = mix(sp.by, ty, ug);
+          const wz = mix(sp.bz, sp.tz, ug) + pWave * sp.pleatAmp * flare - Math.abs(v) * 0.02 * flare;
+
+          const sw = evalSway(wy, sp.phase, 0.44);
+          vWx[idx] = wx + sw.dx;
+          vWy[idx] = wy + sw.dy;
+          vWz[idx] = wz + sw.dz;
+          vU[idx] = u;
+          vV[idx] = v;
+          vAux[idx] = pWave;
+        }
+      }
+
+      mPaperTissue = sp.tissue;
+      rasterGrid(NU, NV, ID.WRAP, MAT_PAPER);
+    }
+  }
+
+  function renderWrapFrontAndRibbon(t) {
+    const frontProg = easeOutCubic(clamp((t - 1.15) / 1.75, 0, 1));
+    if (frontProg <= 0.02) return;
+
+    // 1. Vivid Rose-Pink Satin Ribbon Band, Sculpted Teardrop Bow & Flowing Tails
+    const ribProg = easeOutCubic(clamp((t - 1.85) / 1.35, 0, 1));
+    if (ribProg > 0.02) {
+      const bowProg = easeOutBack(clamp((ribProg - 0.18) / 0.72, 0, 1));
+      if (bowProg > 0.02) {
+        const kSw = evalSway(-0.48, 0.6, 0.30);
+        stampEllipsoid(
+          kSw.dx, -0.48 + kSw.dy, 0.360 + kSw.dz,
+          0.042 * bowProg, 0.035 * bowProg, 0,
+          ID.WRAP,
+          248, 62, 152,
+          255, 194, 228
+        );
+
+        mSatinMode = -1;
+        const bNU = 12, bNV = 2, bStride = bNV + 1;
+        for (let side = -1; side <= 1; side += 2) {
+          for (let i = 0; i <= bNU; i++) {
+            const u = i / bNU;
+            const th = u * TWO_PI;
+            const cT = Math.cos(th), sT = Math.sin(th);
+            const lobe = 0.5 - 0.5 * cT; // 0 at knot -> 1 at outer tip -> 0 at knot
+            const sHalf = Math.sin(th * 0.5); // 0 at knot -> 1 at outer tip
+
+            const cx = side * (0.014 + 0.215 * lobe * bowProg);
+            const cy = -0.48 + (0.078 * sT * sHalf - 0.018 * lobe) * bowProg;
+            const cz = 0.334 + 0.032 * lobe + 0.010 * sT;
+
+            // Analytical tangent along teardrop loop for crisp constant-width normal offset!
+            const tx = side * (0.215 * 0.5 * sT);
+            const ty = 0.078 * (cT * sHalf + 0.5 * sT * Math.cos(th * 0.5)) - 0.018 * 0.5 * sT;
+            const tLen = Math.hypot(tx, ty) || 1;
+            const nx = -ty / tLen;
+            const ny = tx / tLen;
+
+            const strapHalf = (0.014 + 0.014 * lobe) * bowProg;
+
+            for (let j = 0; j <= bNV; j++) {
+              const v = (j / bNV) * 2 - 1;
+              const idx = i * bStride + j;
+              const wx = cx + nx * (v * strapHalf);
+              const wy = cy + ny * (v * strapHalf);
+              const wz = cz - v * v * 0.008;
+              const sw = evalSway(wy, side > 0 ? 1.0 : 0.4, 0.30);
+              vWx[idx] = wx + sw.dx;
+              vWy[idx] = wy + sw.dy;
+              vWz[idx] = wz + sw.dz;
+              vU[idx] = u;
+              vV[idx] = v;
+              vAux[idx] = lobe;
+            }
+          }
+          rasterGrid(bNU, bNV, ID.WRAP, MAT_SATIN);
+        }
+
+        const tailProg = easeOutCubic(clamp((ribProg - 0.25) / 0.75, 0, 1));
+        if (tailProg > 0.02) {
+          mSatinMode = 0;
+          const tNU = 7, tNV = 2, tStride = tNV + 1;
+          for (let side = -1; side <= 1; side += 2) {
+            const len = (side < 0 ? 0.35 : 0.40) * tailProg;
+            for (let i = 0; i <= tNU; i++) {
+              const u = i / tNU;
+              const cx = side * (0.024 + 0.145 * Math.pow(u, 0.85) + Math.sin(u * 4.4) * 0.026);
+              const cy = -0.49 - len * u;
+              const cz = 0.324 - 0.055 * u + Math.sin(u * 3.8) * 0.016;
+              const halfW = mix(0.018, 0.028, u) * (u > 0.88 ? 1 - (u - 0.88) * 5.5 : 1);
+              const sw = evalSway(cy, side > 0 ? 2.4 : 1.3, 0.46);
+
+              for (let j = 0; j <= tNV; j++) {
+                const v = (j / tNV) * 2 - 1;
+                const idx = i * tStride + j;
+                vWx[idx] = cx + v * halfW + sw.dx;
+                vWy[idx] = cy + sw.dy;
+                vWz[idx] = cz - Math.abs(v) * 0.005 + sw.dz;
+                vU[idx] = u;
+                vV[idx] = v;
+                vAux[idx] = 1;
+              }
+            }
+            rasterGrid(tNU, tNV, ID.WRAP, MAT_SATIN);
+          }
+        }
+      }
+
+      // Cinched satin waist band
+      const bandNU = 3, bandNV = 7, bandStride = bandNV + 1;
+      const bandSpread = Math.min(1, ribProg * 1.45);
+      for (let i = 0; i <= bandNU; i++) {
+        const u = i / bandNU;
+        const wy = mix(-0.508, -0.452, u);
+        for (let j = 0; j <= bandNV; j++) {
+          const v = (j / bandNV) * 2 - 1;
+          const idx = i * bandStride + j;
+          const ang = v * 1.24 * bandSpread;
+          const wx = Math.sin(ang) * 0.142;
+          const wz = 0.220 + Math.cos(ang) * 0.105;
+          const sw = evalSway(wy, 0.3, 0.28);
+          vWx[idx] = wx + sw.dx;
+          vWy[idx] = wy + sw.dy;
+          vWz[idx] = wz + sw.dz;
+          vU[idx] = u;
+          vV[idx] = v;
+          vAux[idx] = 1;
+        }
+      }
+      mSatinMode = 1;
+      rasterGrid(bandNU, bandNV, ID.WRAP, MAT_SATIN);
+    }
+
+    const NU = 6, NV = 8, stride = NV + 1;
+
+    // 2. Front Overlapping Asymmetric Origami Cone Panels
+    const frontPanels = [
+      {
+        zBias: 0.19,
+        waistX0: -0.09, waistX1: 0.13,
+        topX0: -0.09, topX1: 0.45,
+        topY0: -0.24, topY1: -0.06,
+        pleatPhase: 1.9, delay: 0.08,
+      },
+      {
+        zBias: 0.16,
+        waistX0: -0.13, waistX1: 0.10,
+        topX0: -0.45, topX1: 0.09,
+        topY0: -0.07, topY1: -0.25,
+        pleatPhase: 0.4, delay: 0.00,
+      },
+    ];
+
+    mPaperWaist = 0;
+    mPaperTissue = 0;
+    mPaperTopBias = 1;
+    if (t >= ENVELOPE_START) {
+      const eb = getEnvelopeBasis(t);
+      const ep = projectPoint(eb.cx, eb.cy, eb.cz);
+      const sEnv = ep.persp * proj.scale;
+      mEnvHalo = eb.appear;
+      mEnvPx = ep.x;
+      mEnvPy = ep.y;
+      mEnvInvRx = 1 / Math.max(2, 0.225 * sEnv * proj.invAspect);
+      mEnvInvRy = 1 / Math.max(2, 0.142 * sEnv);
+    } else {
+      mEnvHalo = 0;
+    }
+
+    for (let p = 0; p < frontPanels.length; p++) {
+      const fp = frontPanels[p];
+      const pProg = easeOutCubic(clamp(frontProg * 1.12 - fp.delay, 0, 1));
+      if (pProg <= 0.02) continue;
+
+      for (let i = 0; i <= NU; i++) {
+        const u = i / NU;
+        const ug = u * pProg;
+        for (let j = 0; j <= NV; j++) {
+          const vt = j / NV;
+          const v = vt * 2 - 1;
+          const idx = i * stride + j;
+
+          const bx = mix(fp.waistX0, fp.waistX1, vt);
+          const tx = mix(fp.topX0, fp.topX1, vt);
+          const ty = mix(fp.topY0, fp.topY1, vt) + Math.sin(vt * PI) * 0.026;
+
+          const wrapCurve = Math.cos(v * 1.15) * (0.085 + 0.035 * (1 - ug));
+          const pWave = Math.sin(v * PI * 2.5 + ug * 2.4 + fp.pleatPhase);
+
+          const wx = mix(bx, tx, Math.pow(ug, 0.88));
+          const wy = mix(-0.475, ty, ug);
+          const wz = fp.zBias + wrapCurve + pWave * 0.026 * ug;
+
+          const sw = evalSway(wy, fp.pleatPhase, 0.40);
+          vWx[idx] = wx + sw.dx;
+          vWy[idx] = wy + sw.dy;
+          vWz[idx] = wz + sw.dz;
+          vU[idx] = u;
+          vV[idx] = v;
+          vAux[idx] = pWave;
+        }
+      }
+
+      rasterGrid(NU, NV, ID.WRAP, MAT_PAPER);
+    }
+
+    // 3. Pleated Lower Cone Skirt
+    const skirtProg = easeOutCubic(clamp((t - 1.10) / 1.55, 0, 1));
+    if (skirtProg > 0.02) {
+      for (let i = 0; i <= NU; i++) {
+        const u = i / NU;
+        const ug = u * skirtProg;
+        const yBase = mix(-0.475, -0.96, ug);
+        const halfW = mix(0.116, 0.350, Math.pow(ug, 0.88));
+        for (let j = 0; j <= NV; j++) {
+          const v = (j / NV) * 2 - 1;
+          const idx = i * stride + j;
+          const theta = v * 1.16;
+          const pWave = Math.cos(v * PI * 3.0);
+          const hemDrop = (0.042 * Math.cos(v * PI * 0.55) + 0.036 * v) * ug;
+
+          const wx = Math.sin(theta) * halfW;
+          const wy = yBase - hemDrop;
+          const wz = Math.cos(theta) * (0.095 + 0.068 * ug) + 0.08 + pWave * 0.036 * ug;
+
+          const sw = evalSway(wy, 0.2, 0.24);
+          vWx[idx] = wx + sw.dx;
+          vWy[idx] = wy + sw.dy;
+          vWz[idx] = wz + sw.dz;
+          vU[idx] = u;
+          vV[idx] = v;
+          vAux[idx] = pWave;
+        }
+      }
+      mPaperTissue = 0;
+      mPaperWaist = 1;
+      mPaperTopBias = 0;
+      mEnvHalo = 0;
+      rasterGrid(NU, NV, ID.WRAP, MAT_PAPER);
+    }
+  }
+
+  // --------------------------------------------------------------------------
+  //  3. Sculpted 3D Stargazer Pink Oriental Lilies (ID.LILY_BASE + 0..4)
+  // --------------------------------------------------------------------------
+
+  function computeLilyCenter(idx) {
+    const f = LILIES[idx];
+    const sw = evalSway(f.y, f.phase, 1.0);
+    return {
+      x: f.x + sw.dx,
+      y: f.y + sw.dy,
+      z: f.z + sw.dz,
+    };
+  }
+
+  function renderLily(lilyIdx, t) {
+    const f = LILIES[lilyIdx];
+    const id = ID.LILY_BASE + lilyIdx;
+
+    const budStart = 1.65 + lilyIdx * 0.14;
+    const emerge = easeOutCubic(clamp((t - budStart) / 0.95, 0, 1));
+    if (emerge <= 0.02) return;
+
+    const rawBloom = clamp((t - f.bloomStart) / f.bloomDur, 0, 1);
+    const bloomEase = easeOutCubic(rawBloom);
+
+    const sw = evalSway(f.y, f.phase, 1.0);
+    const swayYaw = proj.swayFade * Math.sin(proj.time * 1.15 + f.phase) * 0.042;
+    const swayPitch = proj.swayFade * Math.cos(proj.time * 0.95 + f.phase * 1.4) * 0.030;
+    buildBasis(f.yaw + swayYaw, f.pitch + swayPitch, f.roll, basis);
+
+    const cx = f.x + sw.dx;
+    const cy = f.y + sw.dy;
+    const cz = f.z + sw.dz;
+
+    const L = f.radius * (0.48 + 0.52 * emerge) * (0.76 + 0.24 * bloomEase);
+
+    // 6 Arching Filaments + Crisp Bright Orange-Gold Anthers + Central Pistil
+    const stamenStart = f.bloomStart + 0.92;
+    const stamenProg = easeOutCubic(clamp((t - stamenStart) / 1.15, 0, 1));
+    if (stamenProg > 0.03) {
+      const antherPop = easeOutBack(clamp((stamenProg - 0.25) / 0.68, 0, 1));
+
+      for (let s = 0; s < 6; s++) {
+        const ang = s * (PI / 3) + PI / 6;
+        const cA = Math.cos(ang), sA = Math.sin(ang);
+        const sdx = basis.rx * cA + basis.ux * sA;
+        const sdy = basis.ry * cA + basis.uy * sA;
+        const sdz = basis.rz * cA + basis.uz * sA;
+
+        const lenR = L * (0.33 + (s % 2) * 0.04);
+        const lenF = L * (0.50 + (s % 2) * 0.05);
+
+        if (antherPop > 0.05) {
+          const rr = lenR * Math.pow(stamenProg, 1.30);
+          const ff = lenF * (stamenProg - 0.14 * stamenProg * stamenProg) + 0.04 * L;
+          const aRad = L * 0.082 * antherPop;
+          stampEllipsoid(
+            cx + sdx * rr + basis.fx * ff,
+            cy + sdy * rr + basis.fy * ff,
+            cz + sdz * rr + basis.fz * ff,
+            aRad * 1.42, aRad * 0.70, ang + 0.4,
+            id,
+            255, 156, 22,
+            255, 228, 85
+          );
+        }
+
+        drawTube3D(
+          (u, out) => {
+            const uu = u * stamenProg;
+            const rr = lenR * Math.pow(uu, 1.30);
+            const ff = lenF * (uu - 0.14 * uu * uu) + 0.04 * L;
+            out.x = cx + sdx * rr + basis.fx * ff;
+            out.y = cy + sdy * rr + basis.fy * ff;
+            out.z = cz + sdz * rr + basis.fz * ff;
+          },
+          1.0, 5, 0.009 * (L / 0.30), 0.0055 * (L / 0.30), id,
+          178, 228, 92, 255, 234, 168
+        );
+      }
+
+      // Central Pistil + stigma
+      if (antherPop > 0.05) {
+        const ff = L * 0.58 * stamenProg + 0.04 * L;
+        const curve = L * 0.05 * stamenProg * stamenProg;
+        stampEllipsoid(
+          cx + basis.fx * ff + basis.ux * curve,
+          cy + basis.fy * ff + basis.uy * curve,
+          cz + basis.fz * ff + basis.uz * curve,
+          L * 0.052 * antherPop, L * 0.052 * antherPop, 0,
+          id,
+          248, 108, 128,
+          255, 234, 128
+        );
+      }
+      drawTube3D(
+        (u, out) => {
+          const uu = u * stamenProg;
+          const ff = L * 0.58 * uu + 0.04 * L;
+          const curve = L * 0.05 * uu * uu;
+          out.x = cx + basis.fx * ff + basis.ux * curve;
+          out.y = cy + basis.fy * ff + basis.uy * curve;
+          out.z = cz + basis.fz * ff + basis.uz * curve;
+        },
+        1.0, 5, 0.010 * (L / 0.30), 0.007 * (L / 0.30), id,
+        142, 230, 88, 226, 255, 138
+      );
+    }
+
+    // 6 Sculpted Recurved Star Tepals: inner 3 petals first (closer Z), then outer 3 sepals
+    const NU = 8, NV = 5, stride = NV + 1;
+    mTint = f.tint;
+    mDepthLit = f.depthLit;
+
+    for (let pass = 0; pass < 6; pass++) {
+      const k = pass < 3 ? pass + 3 : pass - 3;
+      const isOuter = k < 3;
+      const whorlIdx = isOuter ? k : k - 3;
+      const phi = whorlIdx * (TWO_PI / 3) + (isOuter ? 0 : PI / 3);
+      const cPhi = Math.cos(phi);
+      const sPhi = Math.sin(phi);
+
+      const pdx = basis.rx * cPhi + basis.ux * sPhi;
+      const pdy = basis.ry * cPhi + basis.uy * sPhi;
+      const pdz = basis.rz * cPhi + basis.uz * sPhi;
+
+      const tdx = -basis.rx * sPhi + basis.ux * cPhi;
+      const tdy = -basis.ry * sPhi + basis.uy * cPhi;
+      const tdz = -basis.rz * sPhi + basis.uz * cPhi;
+
+      const openFactor = isOuter
+        ? easeOutCubic(clamp(rawBloom * 1.14, 0, 1))
+        : easeOutCubic(clamp((rawBloom - 0.11) / 0.89, 0, 1));
+
+      const splay = mix(0.92, 1.08, f.maxOpen) * (isOuter ? 1.03 : 0.99);
+      const widthScale = isOuter ? 0.92 : 1.06;
+      const zLayer = isOuter ? -0.013 * L : 0.012 * L;
+      const petalSeed = f.seed + k * 7;
+
+      for (let i = 0; i <= NU; i++) {
+        const u = i / NU;
+
+        const rBud = L * 0.20 * Math.pow(Math.sin(u * PI), 0.82);
+        const hBud = L * (0.02 + 0.88 * u);
+
+        // Iconic Stargazer 6-pointed star projection with graceful backward tip recurve
+        const rOpen = L * splay * (0.03 + 1.02 * u - 0.04 * u * u * u);
+        const hOpen = L * (0.21 * Math.sin(u * 2.10) - 0.20 * u * u * u + 0.03 * u);
+
+        const midLift = openFactor * (1 - openFactor) * Math.sin(u * PI);
+        const r = mix(rBud, rOpen, openFactor) + 0.055 * L * midLift;
+        const h = mix(hBud, hOpen, openFactor) + 0.038 * L * openFactor * (1 - openFactor) * u + zLayer;
+
+        // Razor-sharp 6-pointed star lance taper with deep crisp V-notches separating all 6 petals!
+        const baseW = Math.pow(Math.sin(u * PI), 0.78) * (1 - 0.28 * u);
+        const halfW = L * (0.206 * widthScale * baseW + 0.009 * (1 - u * 0.58)) * (0.46 + 0.54 * openFactor);
+
+        const cupR = -0.28 * openFactor;
+        const cupF = 0.96;
+        const ruffleWave = Math.sin(u * 15.0 + petalSeed);
+
+        for (let j = 0; j <= NV; j++) {
+          const v = (j / NV) * 2 - 1;
+          const av = v < 0 ? -v : v;
+          const idx = i * stride + j;
+
+          const midribFold = (-0.046 * (1 - 0.55 * u) * (1 - av) + 0.026 * v * v * Math.sin(u * PI)) * L * (0.35 + 0.65 * openFactor);
+          const ruffle = openFactor * 0.018 * L * (v * v) * ruffleWave * Math.sin(u * PI);
+          const nDisp = midribFold + ruffle;
+
+          const rr = r + nDisp * cupR;
+          const hh = h + nDisp * cupF;
+          const tt = v * halfW;
+
+          vWx[idx] = cx + pdx * rr + basis.fx * hh + tdx * tt;
+          vWy[idx] = cy + pdy * rr + basis.fy * hh + tdy * tt;
+          vWz[idx] = cz + pdz * rr + basis.fz * hh + tdz * tt;
+          vU[idx] = u;
+          vV[idx] = v;
+          vAux[idx] = ruffleWave;
+        }
+      }
+
+      mSeed = petalSeed;
+      mOpen = openFactor;
+      mOuterDim = isOuter ? 0.82 : 1.0;
+      mBudGreen = 1 - smoothstep(0.05, 0.42, openFactor);
+      rasterGrid(NU, NV, id, MAT_PETAL);
+    }
+  }
+
+  // --------------------------------------------------------------------------
+  //  4. 3 Plump, Vibrant Ribbed Teardrop Buds (ID.BUD)
+  // --------------------------------------------------------------------------
+
+  function renderBud(bud, t) {
+    const prog = easeOutBack(clamp((t - bud.emergeStart) / bud.emergeDur, 0, 1));
+    if (prog <= 0.02) return;
+
+    const dLen = Math.hypot(bud.dx, bud.dy, bud.dz) || 1;
+    const ax = bud.dx / dLen, ay = bud.dy / dLen, az = bud.dz / dLen;
+
+    let rx = ay, ry = -ax;
+    const rLen = Math.hypot(rx, ry) || 1;
+    rx /= rLen; ry /= rLen;
+    const ux = ry * az;
+    const uy = -rx * az;
+    const uz = rx * ay - ry * ax;
+
+    const sw = evalSway(bud.y + ay * bud.length * 0.5, bud.phase, 1.05);
+    const bx = bud.x + sw.dx;
+    const by = bud.y + sw.dy;
+    const bz = bud.z + sw.dz;
+
+    const len = bud.length * prog;
+    const maxR = bud.radius * (0.48 + 0.52 * prog);
+    const NU = 7, NV = 6, stride = NV + 1;
+
+    for (let i = 0; i <= NU; i++) {
+      const u = i / NU;
+      const prof = Math.pow(Math.sin(u * PI), 0.70) * (1 - 0.14 * u) + 0.08 * (1 - u);
+      const rad = maxR * prof;
+      const cx = bx + ax * (len * u);
+      const cy = by + ay * (len * u);
+      const cz = bz + az * (len * u);
+
+      for (let j = 0; j <= NV; j++) {
+        const vt = j / NV;
+        const theta = vt * TWO_PI;
+        const c3 = Math.cos(3 * theta);
+        const rib = 1 + 0.11 * c3 * Math.sin(u * PI);
+        const rr = rad * rib;
+        const cT = Math.cos(theta), sT = Math.sin(theta);
+        const idx = i * stride + j;
+        vWx[idx] = cx + (rx * cT + ux * sT) * rr;
+        vWy[idx] = cy + (ry * cT + uy * sT) * rr;
+        vWz[idx] = cz + (uz * sT) * rr;
+        vU[idx] = u;
+        vV[idx] = vt;
+        vAux[idx] = c3 < -0.6 ? (-c3 - 0.6) * 2.5 : 0;
+      }
+    }
+
+    mBudPink = bud.pinkness;
+    rasterGrid(NU, NV, ID.BUD, MAT_BUD);
+  }
+
+  // --------------------------------------------------------------------------
+  //  5. Tucked Cream Envelope + Animated 3D Flap + Crimson Wax Heart Seal
+  // --------------------------------------------------------------------------
+
+  function getEnvelopeBasis(t) {
+    const appear = smoothstep(ENVELOPE_START, ENVELOPE_END, t);
+    const slideY = (1 - appear) * -0.075;
+    const sw = evalSway(ENVELOPE.cy, 0.35, 0.32);
+    const ct = Math.cos(ENVELOPE.tilt);
+    const st = Math.sin(ENVELOPE.tilt);
+    return {
+      appear,
+      cx: ENVELOPE.cx + sw.dx,
+      cy: ENVELOPE.cy + slideY + sw.dy,
+      cz: ENVELOPE.cz + sw.dz,
+      hw: ENVELOPE.halfW * (0.86 + 0.14 * appear),
+      hh: ENVELOPE.halfH * (0.86 + 0.14 * appear),
+      rx: ct, ry: st,
+      ux: -st, uy: ct,
+    };
+  }
+
+  function renderEnvelope(t, envelopeOpen) {
+    if (t < ENVELOPE_START) return;
+    const eb = getEnvelopeBasis(t);
+    const fade = clamp(eb.appear, 0.12, 1);
+    const open = easeInOutCubic(clamp(envelopeOpen || 0, 0, 1));
+
+    mEnvFade = fade;
+    mEnvOpen = open;
+
+    const flapAngle = open * PI * 0.93;
+    const flapLen = eb.hh * 1.18;
+    const cFlap = Math.cos(flapAngle);
+    const sFlap = Math.sin(flapAngle);
+    const c32 = colorData32;
+
+    // 1. Bold Glowing Crimson Wax Heart Seal (#ff2850) FIRST (front-most Z!)
+    const sealFade = fade * (1 - smoothstep(0.05, 0.42, open));
+    if (sealFade > 0.05) {
+      const sealDist = flapLen * 0.85;
+      const sly = eb.hh - sealDist * cFlap;
+      const slz = eb.cz + 0.028 + sealDist * sFlap * 0.55;
+      const sxW = eb.cx + eb.ux * sly;
+      const syW = eb.cy + eb.uy * sly;
+
+      const p = projectPoint(sxW, syW, slz);
+      const sealR = Math.max(1.85, 0.048 * p.persp * proj.scale);
+      const padX = Math.ceil(sealR * proj.invAspect * 1.35) + 1;
+      const padY = Math.ceil(sealR * 1.35) + 1;
+
+      const ix0 = Math.max(0, Math.floor(p.x - padX));
+      const ix1 = Math.min(bufCols - 1, Math.ceil(p.x + padX));
+      const iy0 = Math.max(0, Math.floor(p.y - padY));
+      const iy1 = Math.min(bufRows - 1, Math.ceil(p.y + padY));
+      const cAsp = proj.cellAspect;
+
+      for (let py = iy0; py <= iy1; py++) {
+        const hy = -(py + 0.5 - p.y) / sealR + 0.12;
+        const rowOff = py * bufCols;
+        for (let px = ix0; px <= ix1; px++) {
+          const hx = ((px + 0.5 - p.x) * cAsp) / sealR;
+          const x2 = hx * hx;
+          const y2 = hy * hy;
+          const a = x2 + y2 - 1;
+          const heartVal = a * a * a - x2 * y2 * hy;
+          if (heartVal > 0.08) continue;
+
+          const idx = rowOff + px;
+          const z = p.z + 0.016;
+          if (z < zBuf[idx]) continue;
+
+          const hi = Math.exp(-((hx + 0.36) * (hx + 0.36) + (hy - 0.36) * (hy - 0.36)) * 5.2);
+          const rim = smoothstep(-0.18, 0.08, heartVal);
+
+          zBuf[idx] = z;
+          idBuf[idx] = ID.ENVELOPE;
+          const r = (mix(255, 178, rim) + hi * 36) * sealFade;
+          const g = (mix(40, 10, rim) + hi * 115) * sealFade;
+          const b = (mix(80, 28, rim) + hi * 115) * sealFade;
+          const cr = r < 0 ? 0 : r > 255 ? 255 : r | 0;
+          const cg = g < 0 ? 0 : g > 255 ? 255 : g | 0;
+          const cb = b < 0 ? 0 : b > 255 ? 255 : b | 0;
+          if (c32) {
+            c32[idx] = 0xff000000 | (cb << 16) | (cg << 8) | cr;
+          } else {
+            const o = idx << 2;
+            colorData[o] = cr;
+            colorData[o + 1] = cg;
+            colorData[o + 2] = cb;
+            colorData[o + 3] = 255;
+          }
+        }
+      }
+    }
+
+    // 2. 3D Hinged Triangular Top Flap
+    const fNU = 3, fNV = 4, fStride = fNV + 1;
+    for (let i = 0; i <= fNU; i++) {
+      const tv = i / fNU;
+      const dist = tv * flapLen;
+      const ly = eb.hh - dist * cFlap;
+      const lz = eb.cz + (cFlap >= 0 ? 0.014 : 0.002) + dist * sFlap * 0.55;
+      const halfSpan = eb.hw * (1 - tv * 0.96);
+
+      for (let j = 0; j <= fNV; j++) {
+        const u = (j / fNV) * 2 - 1;
+        const idx = i * fStride + j;
+        const lx = u * halfSpan;
+        vWx[idx] = eb.cx + eb.rx * lx + eb.ux * ly;
+        vWy[idx] = eb.cy + eb.ry * lx + eb.uy * ly;
+        vWz[idx] = lz;
+        vU[idx] = u;
+        vV[idx] = tv;
+      }
+    }
+    mEnvInner = open > 0.52 ? 1 : 0;
+    rasterGrid(fNU, fNV, ID.ENVELOPE, MAT_ENV_FLAP);
+
+    // 3. Peeking Ivory Letter Sheet
+    const letterRise = smoothstep(0.16, 1.0, open);
+    if (letterRise > 0.02) {
+      const lNU = 3, lNV = 3, lStride = lNV + 1;
+      const lHW = eb.hw * 0.84;
+      const lBottom = eb.hh * 0.15;
+      const lTop = eb.hh * (0.85 + 1.22 * letterRise);
+
+      for (let i = 0; i <= lNU; i++) {
+        const tv = i / lNU;
+        const ly = mix(lBottom, lTop, tv);
+        for (let j = 0; j <= lNV; j++) {
+          const tu = (j / lNV) * 2 - 1;
+          const idx = i * lStride + j;
+          const lx = tu * lHW;
+          vWx[idx] = eb.cx + eb.rx * lx + eb.ux * ly;
+          vWy[idx] = eb.cy + eb.ry * lx + eb.uy * ly;
+          vWz[idx] = eb.cz + 0.008;
+          vU[idx] = tu;
+          vV[idx] = tv;
+        }
+      }
+      rasterGrid(lNU, lNV, ID.ENVELOPE, MAT_ENV_LETTER);
+    }
+
+    // 4. Cream Envelope Pocket Body
+    const bNU = 3, bNV = 3, bStride = bNV + 1;
+    for (let i = 0; i <= bNU; i++) {
+      const v = (i / bNU) * 2 - 1;
+      for (let j = 0; j <= bNV; j++) {
+        const u = (j / bNV) * 2 - 1;
+        const idx = i * bStride + j;
+        const lx = u * eb.hw;
+        const ly = v * eb.hh;
+        vWx[idx] = eb.cx + eb.rx * lx + eb.ux * ly;
+        vWy[idx] = eb.cy + eb.ry * lx + eb.uy * ly;
+        vWz[idx] = eb.cz;
+        vU[idx] = u;
+        vV[idx] = v;
+      }
+    }
+    rasterGrid(bNU, bNV, ID.ENVELOPE, MAT_ENV_BODY);
+  }
+
+  // --------------------------------------------------------------------------
+  //  Public Model Interface
+  // --------------------------------------------------------------------------
+
+  function render(colorCtx, idCtx, cols, rows, opts = {}) {
+    const c = Math.floor(cols);
+    const r = Math.floor(rows);
+    if (c <= 0 || r <= 0) return;
+
+    const t = clamp(opts.t === undefined ? BLOOM_DURATION : opts.t, 0, BLOOM_DURATION);
+    const envelopeOpen = clamp(opts.envelopeOpen || 0, 0, 1);
+
+    setupProjection(c, r, opts);
+    ensureBuffers(colorCtx, idCtx, c, r);
+
+    // Front-to-back draw order maximizes Early-Z pixel rejection (< 4ms even at 300x145!)
+    renderEnvelope(t, envelopeOpen);
+    for (let i = 0; i < LILY_DRAW_ORDER.length; i++) {
+      renderLily(LILY_DRAW_ORDER[i], t);
+    }
+    renderWrapFrontAndRibbon(t);
+    for (let i = 0; i < BUDS.length; i++) {
+      renderBud(BUDS[i], t);
+    }
+    renderStemsAndLeaves(t);
+    renderWrapBack(t);
+
+    // Paint exact anti-alias-free IDs: rgb(id * 20, 0, 0), alpha 255
+    const total = c * r;
+    const i32 = idData32;
+    if (i32) {
+      for (let idx = 0; idx < total; idx++) {
+        const id = idBuf[idx];
+        if (id !== 0) {
+          i32[idx] = 0xff000000 | (id * 20);
+        }
+      }
+    } else {
+      for (let idx = 0; idx < total; idx++) {
+        const id = idBuf[idx];
+        if (id !== 0) {
+          const o = idx << 2;
+          idData[o] = id * 20;
+          idData[o + 3] = 255;
+        }
+      }
+    }
+
+    if (colorCtx && typeof colorCtx.putImageData === 'function') {
+      colorCtx.putImageData(colorImg, 0, 0);
+    }
+    if (idCtx && typeof idCtx.putImageData === 'function') {
+      idCtx.putImageData(idImg, 0, 0);
+    }
+  }
+
+  function getLilyAnchor(index0to4, cols, rows, opts = {}) {
+    const idx = clamp(Math.floor(index0to4), 0, LILY_COUNT - 1);
+    setupProjection(Math.floor(cols) || 1, Math.floor(rows) || 1, opts);
+    const center = computeLilyCenter(idx);
+    const f = LILIES[idx];
+    buildBasis(f.yaw, f.pitch, f.roll, basis);
+    const p = projectPoint(
+      center.x + basis.fx * 0.04,
+      center.y + basis.fy * 0.04,
+      center.z + basis.fz * 0.04
+    );
+    return { x: p.x, y: p.y };
+  }
+
+  function getEnvelopeRect(cols, rows, opts = {}) {
+    setupProjection(Math.floor(cols) || 1, Math.floor(rows) || 1, opts);
+    const t = clamp(opts.t === undefined ? BLOOM_DURATION : opts.t, 0, BLOOM_DURATION);
+    const eb = getEnvelopeBasis(Math.max(t, ENVELOPE_START));
+
+    let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+    for (let sy = -1; sy <= 1; sy += 2) {
+      for (let sx = -1; sx <= 1; sx += 2) {
+        const lx = sx * eb.hw;
+        const ly = sy * eb.hh;
+        const p = projectPoint(
+          eb.cx + eb.rx * lx + eb.ux * ly,
+          eb.cy + eb.ry * lx + eb.uy * ly,
+          eb.cz
+        );
+        if (p.x < minX) minX = p.x;
+        if (p.x > maxX) maxX = p.x;
+        if (p.y < minY) minY = p.y;
+        if (p.y > maxY) maxY = p.y;
+      }
+    }
+    return {
+      x: minX,
+      y: minY,
+      w: Math.max(1, maxX - minX),
+      h: Math.max(1, maxY - minY),
+    };
+  }
+
+  function isEnvelopeVisible(t) {
+    return Number(t) >= ENVELOPE_START;
+  }
+
+  return {
+    render,
+    getLilyAnchor,
+    getEnvelopeRect,
+    isEnvelopeVisible,
+  };
+}

@@ -83,18 +83,5 @@ export default defineConfig({
   plugins: [serveAndCopyRootConfig()],
   build: {
     outDir: 'dist',
-    chunkSizeWarningLimit: 700,
-    rolldownOptions: {
-      output: {
-        codeSplitting: {
-          groups: [
-            {
-              name: 'three',
-              test: /[\\/]node_modules[\\/]three[\\/]/,
-            },
-          ],
-        },
-      },
-    },
   },
 });

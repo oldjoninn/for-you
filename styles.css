@@ -1,12 +1,10 @@
 /* ==========================================================================
-   Deep Velvet Night — Pink Oriental Lily ASCII Bouquet
-   Editorial Romantic Nocturne Styling
+   Pure Black Full-Viewport Dense-ASCII Stargazer Lily Bouquet
+   Minimal Floating Editorial Chrome & Romantic Letter Modal
    ========================================================================== */
 
 :root {
-  --bg-velvet-deep: #120a14;
-  --bg-velvet-mid: #1d1020;
-  --bg-velvet-glow: #2a142d;
+  --bg-void: #000000;
 
   --ink-ivory: #fff2f6;
   --ink-blush: #ebd4df;
@@ -17,13 +15,11 @@
   --pink-mid: #ff7eb3;
   --gold-accent: #ffd27d;
   --lavender-accent: #cdb4f6;
-  --wax-red: #e63956;
 
-  --surface-card: rgba(25, 13, 29, 0.72);
-  --surface-modal: #1a0f1f;
-  --surface-modal-inner: #221329;
-  --border-hairline: rgba(244, 167, 193, 0.16);
-  --border-warm: rgba(255, 210, 125, 0.24);
+  --surface-glass: rgba(10, 8, 12, 0.84);
+  --surface-glass-strong: rgba(10, 8, 12, 0.92);
+  --border-hairline: rgba(244, 167, 193, 0.22);
+  --border-subtle: rgba(255, 232, 242, 0.14);
 
   --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
   --font-serif: 'Cormorant Garamond', Georgia, 'Times New Roman', serif;
@@ -38,519 +34,377 @@
 
 html {
   -webkit-text-size-adjust: 100%;
-  background-color: var(--bg-velvet-deep);
+  background: var(--bg-void);
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
 }
 
 body {
   margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
   min-height: 100dvh;
+  background: var(--bg-void);
   color: var(--ink-ivory);
   font-family: var(--font-sans);
-  background:
-    radial-gradient(ellipse 85% 65% at 50% 34%, rgba(61, 24, 66, 0.42) 0%, transparent 70%),
-    radial-gradient(circle at 50% 45%, var(--bg-velvet-mid) 0%, var(--bg-velvet-deep) 74%, #0b060d 100%);
-  background-color: var(--bg-velvet-deep);
-  overflow-x: hidden;
-  position: relative;
-}
-
-/* Subtle velvet vignette */
-body::before {
-  content: '';
-  position: fixed;
-  inset: 0;
-  pointer-events: none;
-  background: radial-gradient(circle at 50% 45%, transparent 45%, rgba(7, 3, 9, 0.62) 100%);
-  z-index: 0;
-}
-
-/* Ambient floating ASCII sparkles & petals */
-.ambient-layer {
-  position: fixed;
-  inset: 0;
-  pointer-events: none;
   overflow: hidden;
-  z-index: 15;
+  position: relative;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
 }
 
-.ambient-layer > * {
-  position: absolute;
+/* ==========================================================================
+   Full-Viewport Interactive Dense-ASCII Bouquet Canvas
+   ========================================================================== */
+.bouquet-stage {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100dvh;
+  background: var(--bg-void);
+  z-index: 1;
+}
+
+.bouquet-canvas {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100dvh;
+  display: block;
+  background: var(--bg-void);
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  outline: none;
+  cursor: default;
+}
+
+.bouquet-canvas.is-interactive-hover {
+  cursor: pointer;
+}
+
+.bouquet-canvas:focus-visible {
+  box-shadow: inset 0 0 0 2px rgba(255, 210, 125, 0.45);
+}
+
+/* ==========================================================================
+   Minimal Floating Editorial Header (Non-Blocking Overlay)
+   ========================================================================== */
+.hero-header {
+  position: fixed;
+  top: max(14px, env(safe-area-inset-top));
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 10;
+  width: min(560px, calc(100vw - 28px));
+  text-align: center;
   pointer-events: none;
   user-select: none;
-  font-family: var(--font-mono);
-  line-height: 1;
-}
-
-/* Page layout */
-.page-shell {
-  position: relative;
-  z-index: 1;
-  min-height: 100dvh;
-  max-width: 960px;
-  margin: 0 auto;
-  padding: clamp(14px, 2.5dvh, 32px) 12px clamp(26px, 4.5dvh, 52px);
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: clamp(10px, 1.8dvh, 20px);
-}
-
-/* Hero Header */
-.hero-header {
-  text-align: center;
-  max-width: 620px;
-  padding: 0 8px;
+  -webkit-user-select: none;
 }
 
 .hero-eyebrow {
-  margin: 0 0 6px;
+  margin: 0 0 2px;
   font-family: var(--font-sans);
-  font-size: clamp(0.68rem, 1.5vw, 0.78rem);
+  font-size: clamp(0.58rem, 1.05vw, 0.66rem);
   font-weight: 500;
-  letter-spacing: 0.24em;
+  letter-spacing: 0.26em;
   text-transform: uppercase;
-  color: var(--rose-accent);
-  opacity: 0.88;
+  color: rgba(244, 167, 193, 0.74);
+  text-shadow: 0 1px 12px rgba(0, 0, 0, 0.96);
 }
 
 .hero-title {
   margin: 0;
   font-family: var(--font-serif);
   font-weight: 500;
-  font-size: clamp(2rem, min(5.5vw, 5.2dvh), 3.3rem);
-  line-height: 1.05;
-  letter-spacing: 0.01em;
+  font-size: clamp(1.5rem, min(4.2vw, 3.8dvh), 2.15rem);
+  line-height: 1.06;
+  letter-spacing: 0.02em;
   color: var(--ink-ivory);
-  text-shadow: 0 2px 24px rgba(255, 126, 179, 0.18);
+  text-shadow:
+    0 2px 16px rgba(0, 0, 0, 0.96),
+    0 0 24px rgba(255, 126, 179, 0.16);
 }
 
 .hero-subtitle {
-  margin: 6px auto 0;
+  margin: 2px auto 0;
   font-family: var(--font-serif);
   font-style: italic;
   font-weight: 400;
-  font-size: clamp(1rem, min(2.4vw, 2.6dvh), 1.28rem);
-  line-height: 1.3;
-  color: var(--ink-blush);
-  opacity: 0.86;
-}
-
-/* Bouquet Stage */
-.bouquet-stage {
-  width: 100%;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: clamp(10px, 1.8dvh, 16px);
-}
-
-.bouquet-card {
-  position: relative;
-  width: fit-content;
-  max-width: 100%;
-  margin: 0 auto;
-  padding: clamp(12px, 2.2dvh, 24px) clamp(10px, 3vw, 28px);
-  border-radius: 22px;
-  background:
-    radial-gradient(circle at 50% 42%, rgba(92, 55, 153, 0.16) 0%, rgba(29, 16, 32, 0.55) 60%, rgba(18, 10, 20, 0.78) 100%);
-  border: 1px solid var(--border-hairline);
-  box-shadow:
-    0 24px 60px rgba(5, 2, 8, 0.65),
-    0 0 48px rgba(155, 111, 224, 0.08),
-    inset 0 1px 0 rgba(255, 241, 230, 0.06);
-}
-
-/* Soft moonlight halo behind the lilies */
-.bouquet-card::before {
-  content: '';
-  position: absolute;
-  inset: 12% 16% 24%;
-  border-radius: 50%;
-  background: radial-gradient(circle, rgba(255, 126, 179, 0.1) 0%, rgba(205, 180, 246, 0.05) 45%, transparent 75%);
-  pointer-events: none;
-  z-index: 0;
-}
-
-/* ==========================================================================
-   3D Neon Bouquet Stage (Active WebGL Mode & 2D Fallback Toggle)
-   ========================================================================== */
-.bouquet-card.is-3d-active,
-.bouquet-card:has(> #bouquet-3d:not([hidden])) {
-  width: min(92vw, 620px);
-  padding: 0;
-  overflow: hidden;
-  border-radius: 24px;
-  background:
-    radial-gradient(ellipse 76% 68% at 50% 48%, rgba(44, 18, 52, 0.34) 0%, rgba(18, 10, 20, 0.88) 70%, var(--bg-velvet-deep) 100%);
-  border: 1px solid rgba(244, 167, 193, 0.14);
-  box-shadow:
-    0 24px 70px rgba(5, 2, 9, 0.72),
-    0 0 64px rgba(155, 111, 224, 0.11),
-    0 0 96px rgba(255, 126, 179, 0.06),
-    inset 0 1px 0 rgba(255, 241, 230, 0.07);
-}
-
-.bouquet-card.is-3d-active::before,
-.bouquet-card:has(> #bouquet-3d:not([hidden]))::before {
-  inset: 6% 10% 10%;
-  background: radial-gradient(circle, rgba(255, 126, 179, 0.08) 0%, rgba(155, 111, 224, 0.05) 48%, transparent 76%);
-}
-
-/* Soft velvet inner vignette so neon bloom melts seamlessly into #120a14 */
-.bouquet-card.is-3d-active::after,
-.bouquet-card:has(> #bouquet-3d:not([hidden]))::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  pointer-events: none;
-  z-index: 2;
-  box-shadow: inset 0 0 28px 6px rgba(18, 10, 20, 0.62);
-}
-
-.bouquet-card.is-3d-active:has(#bouquet-3d:focus-visible) {
-  outline: 2px solid var(--gold-accent);
-  outline-offset: 3px;
-}
-
-.bouquet-card.is-3d-active #bouquet-canvas,
-.bouquet-card.is-3d-active #rising-letter {
-  display: none;
-}
-
-#bouquet-3d {
-  position: relative;
-  z-index: 1;
-  width: 100%;
-  height: clamp(360px, 56dvh, 520px);
-  touch-action: none;
-  cursor: grab;
-  outline: none;
-  display: block;
-  user-select: none;
-  -webkit-user-select: none;
-}
-
-#bouquet-3d[hidden] {
-  display: none;
-}
-
-#bouquet-3d.is-dragging {
-  cursor: grabbing;
-}
-
-#bouquet-3d.is-interactive-hover {
-  cursor: pointer;
-}
-
-#bouquet-3d canvas {
-  display: block;
-  width: 100% !important;
-  height: 100% !important;
-}
-
-/* ASCII Bouquet Canvas */
-#bouquet-canvas {
-  position: relative;
-  z-index: 1;
-  margin: 0 auto;
-  display: block;
-  font-family: 'JetBrains Mono', monospace;
-  line-height: 1.18;
-  white-space: pre;
-  font-size: clamp(6.4px, min(1.48vw, 1.32dvh), 13.5px);
-  letter-spacing: 0;
-  font-variant-ligatures: none;
-  user-select: none;
-  transform-origin: 50% 82%;
-  animation: bouquetSway 7.5s ease-in-out infinite alternate;
-}
-
-@keyframes bouquetSway {
-  0% {
-    transform: rotate(-0.45deg) translateY(0);
-  }
-  100% {
-    transform: rotate(0.45deg) translateY(-2px);
-  }
-}
-
-/* ==========================================================================
-   ASCII Palette Token Classes (Matched to bouquet.js)
-   ========================================================================== */
-.tok-pink-light {
-  color: #ffd1e3;
-}
-
-.tok-pink-mid {
-  color: #ff7eb3;
-}
-
-.tok-magenta {
-  color: #e03e84;
-}
-
-.tok-spot {
-  color: #9b124d;
-  text-shadow: 0 0 6px rgba(224, 62, 132, 0.55);
-}
-
-.tok-gold {
-  color: #ffd27d;
-  text-shadow: 0 0 7px rgba(255, 210, 125, 0.35);
-}
-
-.tok-leaf {
-  color: #63c78a;
-}
-
-.tok-stem {
-  color: #3a8f5e;
-}
-
-.tok-lavender {
-  color: #cdb4f6;
-}
-
-.tok-purple {
-  color: #9b6fe0;
-}
-
-.tok-plum {
-  color: #5c3799;
-}
-
-.tok-ribbon {
-  color: #f4a7c1;
-  text-shadow: 0 0 7px rgba(244, 167, 193, 0.25);
-}
-
-.tok-env {
-  color: #fff1e6;
-}
-
-.tok-env-edge {
-  color: #d9b4a7;
-}
-
-.tok-wax {
-  color: #e63956;
-  text-shadow: 0 0 8px rgba(230, 57, 86, 0.6);
-}
-
-.tok-sparkle {
-  color: #ffe7a3;
-  text-shadow: 0 0 8px rgba(255, 231, 163, 0.5);
-}
-
-/* ==========================================================================
-   Interactive Bouquet Regions (Blooms & Envelope)
-   ========================================================================== */
-[data-bloom] {
-  cursor: pointer;
-  transition: filter 0.22s ease, text-shadow 0.22s ease;
-}
-
-[data-bloom]:hover,
-[data-bloom]:focus-visible {
-  filter: brightness(1.26) drop-shadow(0 0 6px rgba(255, 126, 179, 0.55));
-  outline: none;
-}
-
-[data-envelope="true"] {
-  cursor: pointer;
-  transition: filter 0.25s ease, text-shadow 0.25s ease;
-  animation: envelopeGlow 3.2s ease-in-out infinite;
-}
-
-[data-envelope="true"]:hover,
-[data-envelope="true"]:focus-visible {
-  filter: brightness(1.22) drop-shadow(0 0 8px rgba(255, 224, 194, 0.65));
-  outline: none;
-}
-
-@keyframes envelopeGlow {
-  0%,
-  100% {
-    filter: drop-shadow(0 0 2px rgba(255, 235, 214, 0.22));
-  }
-  50% {
-    filter: drop-shadow(0 0 7px rgba(255, 210, 125, 0.45));
-  }
-}
-
-/* ==========================================================================
-   Rising Mini-Letter Card (Top-flap rise & tuck animation)
-   ========================================================================== */
-.rising-letter {
-  position: absolute;
-  left: 50%;
-  bottom: 24%;
-  z-index: 6;
-  pointer-events: none;
-  opacity: 0;
-  transform: translate(-50%, 16px) scale(0.76);
-  transform-origin: center bottom;
-}
-
-.rising-letter-ascii {
-  margin: 0;
-  padding: 6px 8px;
-  font-family: var(--font-mono);
-  font-size: clamp(7.5px, 1.5vw, 11px);
+  font-size: clamp(0.78rem, min(2vw, 1.85dvh), 0.96rem);
   line-height: 1.25;
-  color: #fff1e6;
-  background: linear-gradient(165deg, rgba(44, 24, 52, 0.96) 0%, rgba(28, 15, 34, 0.98) 100%);
-  border: 1px solid rgba(255, 210, 125, 0.42);
-  border-radius: 8px;
-  box-shadow:
-    0 12px 30px rgba(8, 3, 12, 0.72),
-    0 0 20px rgba(244, 167, 193, 0.25);
-  white-space: pre;
-}
-
-.rising-letter.is-rising {
-  animation: letterMiniRise 0.36s cubic-bezier(0.22, 1, 0.36, 1) forwards;
-}
-
-.rising-letter.is-tucking {
-  animation: letterMiniTuck 0.3s cubic-bezier(0.4, 0, 0.6, 1) forwards;
-}
-
-@keyframes letterMiniRise {
-  0% {
-    opacity: 0;
-    transform: translate(-50%, 18px) scale(0.76);
-  }
-  25% {
-    opacity: 1;
-  }
-  100% {
-    opacity: 1;
-    transform: translate(-50%, -92px) scale(1.06);
-  }
-}
-
-@keyframes letterMiniTuck {
-  0% {
-    opacity: 1;
-    transform: translate(-50%, -92px) scale(1.06);
-  }
-  75% {
-    opacity: 0.7;
-  }
-  100% {
-    opacity: 0;
-    transform: translate(-50%, 18px) scale(0.76);
-  }
+  color: rgba(235, 212, 223, 0.72);
+  text-wrap: balance;
+  text-shadow: 0 1px 12px rgba(0, 0, 0, 0.96);
 }
 
 /* ==========================================================================
-   Bloom Whisper Floating Toast inside Bouquet Card
+   Bloom Whisper Floating Toast
    ========================================================================== */
 .bloom-whisper {
-  position: absolute;
+  position: fixed;
   left: 50%;
-  top: 12px;
-  transform: translate(-50%, -6px);
-  z-index: 8;
+  top: auto;
+  bottom: calc(max(16px, env(safe-area-inset-bottom)) + 48px);
+  transform: translate(-50%, 8px);
+  z-index: 22;
   width: max-content;
-  max-width: calc(100% - 24px);
-  padding: 9px 16px;
-  border-radius: 999px;
-  background: rgba(24, 13, 30, 0.88);
-  border: 1px solid rgba(255, 179, 212, 0.34);
+  max-width: min(680px, calc(100vw - 32px));
+  padding: 8px 18px;
+  border-radius: 24px;
+  background: rgba(8, 5, 10, 0.88);
+  border: 1px solid rgba(244, 167, 193, 0.3);
   backdrop-filter: blur(10px);
   -webkit-backdrop-filter: blur(10px);
-  box-shadow: 0 10px 28px rgba(7, 3, 10, 0.55), 0 0 18px rgba(255, 126, 179, 0.16);
+  box-shadow:
+    0 10px 30px rgba(0, 0, 0, 0.82),
+    0 0 20px rgba(255, 126, 179, 0.14);
   font-family: var(--font-serif);
   font-style: italic;
-  font-size: clamp(0.95rem, 2.2vw, 1.12rem);
-  line-height: 1.3;
-  color: #ffe3ee;
+  font-size: clamp(0.9rem, 1.7vw, 1.04rem);
+  line-height: 1.32;
+  color: #ffe6f0;
   text-align: center;
   pointer-events: none;
   opacity: 0;
-  transition: opacity 0.3s ease, transform 0.3s ease;
+  visibility: hidden;
+  transition: opacity 0.28s ease, transform 0.28s ease, visibility 0.28s ease;
 }
 
-.bloom-whisper:not(:empty),
 .bloom-whisper.is-visible {
   opacity: 1;
+  visibility: visible;
   transform: translate(-50%, 0);
 }
 
+.bloom-whisper:empty {
+  opacity: 0;
+  visibility: hidden;
+}
+
 /* ==========================================================================
-   Stage Actions & Hint
+   Compact Floating Bottom Controls Bar
    ========================================================================== */
-.stage-actions {
+.bottom-bar {
+  position: fixed;
+  left: 50%;
+  bottom: max(16px, env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  z-index: 25;
   display: flex;
-  flex-direction: column;
   align-items: center;
-  gap: 12px;
-  text-align: center;
+  justify-content: center;
+  gap: 10px;
+  max-width: calc(100vw - 24px);
 }
 
-.bouquet-hint {
-  margin: 0;
-  font-family: var(--font-sans);
-  font-size: clamp(0.75rem, 1.8vw, 0.84rem);
-  letter-spacing: 0.03em;
-  color: var(--ink-muted);
-}
-
-.open-letter-btn {
+.control-pill {
   appearance: none;
-  border: 1px solid rgba(244, 167, 193, 0.36);
-  background: linear-gradient(135deg, rgba(155, 111, 224, 0.22) 0%, rgba(224, 62, 132, 0.2) 100%);
-  color: var(--ink-ivory);
-  font-family: var(--font-sans);
-  font-size: 0.88rem;
-  font-weight: 500;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  padding: 11px 26px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 8px 16px;
   border-radius: 999px;
+  border: 1px solid var(--border-subtle);
+  background: var(--surface-glass);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  color: rgba(255, 242, 246, 0.88);
+  font-family: var(--font-sans);
+  font-size: 0.78rem;
+  font-weight: 500;
+  letter-spacing: 0.04em;
+  line-height: 1.25;
+  white-space: nowrap;
   cursor: pointer;
   box-shadow:
-    0 8px 24px rgba(10, 4, 14, 0.45),
-    inset 0 1px 0 rgba(255, 241, 230, 0.14);
-  transition: transform 0.22s ease, border-color 0.22s ease, background 0.22s ease, box-shadow 0.22s ease;
+    0 8px 24px rgba(0, 0, 0, 0.72),
+    inset 0 1px 0 rgba(255, 242, 246, 0.06);
+  transition:
+    transform 0.2s ease,
+    border-color 0.2s ease,
+    background 0.2s ease,
+    color 0.2s ease,
+    box-shadow 0.2s ease;
 }
 
-.open-letter-btn:hover {
+.control-pill:hover {
   transform: translateY(-1px);
-  border-color: rgba(255, 210, 125, 0.55);
-  background: linear-gradient(135deg, rgba(155, 111, 224, 0.32) 0%, rgba(224, 62, 132, 0.3) 100%);
+  border-color: rgba(244, 167, 193, 0.44);
+  background: rgba(18, 11, 22, 0.92);
+  color: var(--ink-ivory);
   box-shadow:
-    0 12px 28px rgba(10, 4, 14, 0.6),
-    0 0 20px rgba(255, 126, 179, 0.22);
+    0 12px 28px rgba(0, 0, 0, 0.82),
+    0 0 16px rgba(244, 167, 193, 0.16);
 }
 
-.open-letter-btn:active {
+.control-pill:active {
   transform: translateY(0);
 }
 
-.open-letter-btn:focus-visible {
+.control-pill:focus-visible {
   outline: 2px solid var(--gold-accent);
-  outline-offset: 3px;
+  outline-offset: 2px;
+}
+
+.control-icon {
+  display: inline-block;
+  font-size: 0.88rem;
+  line-height: 1;
+  color: var(--rose-accent);
+  transition: transform 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+#bloom-again-btn:hover .control-icon {
+  transform: rotate(-180deg);
+}
+
+.control-pill-accent {
+  border-color: rgba(244, 167, 193, 0.34);
+  background:
+    linear-gradient(135deg, rgba(145, 76, 206, 0.22) 0%, rgba(227, 28, 121, 0.22) 100%),
+    rgba(10, 8, 12, 0.88);
+  color: var(--ink-ivory);
+  letter-spacing: 0.06em;
+  box-shadow:
+    0 8px 24px rgba(0, 0, 0, 0.76),
+    inset 0 1px 0 rgba(255, 241, 230, 0.1);
+}
+
+.control-pill-accent:hover {
+  border-color: rgba(255, 210, 125, 0.54);
+  background:
+    linear-gradient(135deg, rgba(155, 92, 216, 0.32) 0%, rgba(235, 48, 134, 0.32) 100%),
+    rgba(14, 9, 18, 0.92);
+  box-shadow:
+    0 12px 28px rgba(0, 0, 0, 0.85),
+    0 0 20px rgba(255, 126, 179, 0.24);
 }
 
 /* ==========================================================================
-   Letter Modal Backdrop & Top-Anchored Rise/Tuck Transitions
+   Music Mini-Player Dock (Pure-Black Glass)
+   ========================================================================== */
+.music-dock {
+  position: fixed;
+  right: 18px;
+  bottom: max(16px, env(safe-area-inset-bottom));
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 10px;
+  max-width: calc(100vw - 24px);
+}
+
+.music-dock[hidden] {
+  display: none;
+}
+
+.music-toggle-btn {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 8px 14px;
+  border-radius: 999px;
+  border: 1px solid var(--border-hairline);
+  background: rgba(10, 8, 12, 0.88);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  color: rgba(255, 242, 246, 0.9);
+  font-family: var(--font-sans);
+  font-size: 0.78rem;
+  font-weight: 500;
+  line-height: 1.25;
+  cursor: pointer;
+  box-shadow:
+    0 8px 24px rgba(0, 0, 0, 0.76),
+    inset 0 1px 0 rgba(255, 242, 246, 0.06);
+  transition:
+    border-color 0.2s ease,
+    transform 0.2s ease,
+    background 0.2s ease,
+    box-shadow 0.2s ease;
+  max-width: 100%;
+}
+
+.music-toggle-btn:hover {
+  transform: translateY(-1px);
+  border-color: rgba(255, 210, 125, 0.45);
+  background: rgba(16, 11, 20, 0.94);
+  box-shadow:
+    0 12px 30px rgba(0, 0, 0, 0.85),
+    0 0 14px rgba(244, 167, 193, 0.16);
+}
+
+.music-toggle-btn:focus-visible {
+  outline: 2px solid var(--gold-accent);
+  outline-offset: 2px;
+}
+
+.music-note-icon {
+  color: var(--gold-accent);
+  font-size: 0.9rem;
+  line-height: 1;
+  flex-shrink: 0;
+}
+
+.music-track-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 210px;
+}
+
+.music-panel {
+  width: min(320px, calc(100vw - 24px));
+  padding: 10px;
+  border-radius: 16px;
+  border: 1px solid rgba(244, 167, 193, 0.24);
+  background: var(--surface-glass-strong);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  box-shadow:
+    0 20px 52px rgba(0, 0, 0, 0.9),
+    0 0 24px rgba(155, 111, 224, 0.1);
+}
+
+.music-panel[hidden] {
+  display: none;
+}
+
+.music-embed-slot {
+  width: 100%;
+  border-radius: 12px;
+  overflow: hidden;
+}
+
+.music-embed-slot iframe {
+  display: block;
+  width: 100%;
+  border: 0;
+  border-radius: 12px;
+}
+
+/* ==========================================================================
+   Romantic Dark-Velvet & Rose-Gold ASCII-Bordered Letter Modal
    ========================================================================== */
 .letter-backdrop {
   position: fixed;
   inset: 0;
-  z-index: 40;
+  z-index: 50;
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: clamp(12px, 3vw, 28px);
-  background: rgba(9, 4, 12, 0.76);
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
+  padding: clamp(12px, 3vw, 24px);
+  background: rgba(0, 0, 0, 0.78);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
   transition: opacity 0.28s ease;
 }
 
@@ -566,17 +420,19 @@ body::before {
 .letter-modal {
   position: relative;
   width: min(100%, 580px);
-  max-height: min(92dvh, 780px);
+  max-height: min(92dvh, 750px);
   overflow-y: auto;
-  padding: clamp(16px, 2.8dvh, 28px) clamp(18px, 4vw, 36px);
+  scrollbar-width: thin;
+  scrollbar-color: rgba(244, 167, 193, 0.25) transparent;
+  padding: clamp(16px, 2.4dvh, 26px) clamp(18px, 3.8vw, 34px);
   border-radius: 20px;
   background:
-    radial-gradient(circle at 50% 0%, rgba(155, 111, 224, 0.14) 0%, transparent 55%),
-    linear-gradient(175deg, #211328 0%, #170d1d 100%);
+    radial-gradient(circle at 50% 0%, rgba(155, 111, 224, 0.14) 0%, transparent 56%),
+    linear-gradient(175deg, rgba(26, 14, 32, 0.96) 0%, rgba(14, 7, 18, 0.98) 100%);
   border: 1px solid rgba(244, 167, 193, 0.28);
   box-shadow:
-    0 30px 80px rgba(3, 1, 6, 0.85),
-    0 0 40px rgba(244, 167, 193, 0.1),
+    0 32px 90px rgba(0, 0, 0, 0.92),
+    0 0 44px rgba(244, 167, 193, 0.11),
     inset 0 1px 0 rgba(255, 241, 230, 0.08);
   color: var(--ink-ivory);
   transform-origin: center top;
@@ -619,7 +475,7 @@ body::before {
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  margin-bottom: 8px;
+  margin-bottom: 6px;
 }
 
 .letter-occasion {
@@ -629,7 +485,7 @@ body::before {
   letter-spacing: 0.2em;
   text-transform: uppercase;
   color: var(--gold-accent);
-  opacity: 0.9;
+  opacity: 0.92;
 }
 
 .letter-close-btn {
@@ -660,10 +516,10 @@ body::before {
 .ascii-frame {
   margin: 2px auto 8px;
   font-family: var(--font-mono);
-  font-size: clamp(7.2px, 1.8vw, 10.5px);
+  font-size: clamp(7px, 1.8vw, 10.5px);
   line-height: 1.15;
   color: var(--rose-accent);
-  opacity: 0.8;
+  opacity: 0.82;
   text-align: center;
   white-space: pre;
   overflow: hidden;
@@ -671,13 +527,13 @@ body::before {
 }
 
 #letter-frame-bottom {
-  margin: 12px auto 6px;
+  margin: 10px auto 6px;
 }
 
 .letter-greeting {
-  margin: 4px 0 12px;
+  margin: 4px 0 10px;
   font-family: var(--font-serif);
-  font-size: clamp(1.5rem, 3.4vw, 2rem);
+  font-size: clamp(1.45rem, 3.2vw, 1.9rem);
   font-weight: 500;
   color: #ffe3ee;
   line-height: 1.18;
@@ -686,10 +542,10 @@ body::before {
 .letter-body {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 9px;
   font-family: var(--font-serif);
-  font-size: clamp(1.02rem, 2.1vw, 1.16rem);
-  line-height: 1.52;
+  font-size: clamp(0.98rem, 2vw, 1.12rem);
+  line-height: 1.48;
   color: #f6e8e1;
 }
 
@@ -707,28 +563,28 @@ body::before {
 }
 
 .letter-closing {
-  margin: 14px 0 2px;
+  margin: 12px 0 2px;
   font-family: var(--font-serif);
   font-style: italic;
-  font-size: clamp(1.02rem, 2.2vw, 1.16rem);
+  font-size: clamp(1rem, 2.1vw, 1.14rem);
   color: var(--ink-blush);
 }
 
 .letter-signature {
   margin: 0;
   font-family: var(--font-serif);
-  font-size: clamp(1.24rem, 2.8vw, 1.5rem);
+  font-size: clamp(1.2rem, 2.6vw, 1.46rem);
   font-weight: 600;
   color: var(--gold-accent);
 }
 
 .letter-postscript {
-  margin: 12px 0 0;
-  padding-top: 10px;
+  margin: 10px 0 0;
+  padding-top: 9px;
   border-top: 1px dashed rgba(244, 167, 193, 0.22);
   font-family: var(--font-serif);
   font-style: italic;
-  font-size: 0.94rem;
+  font-size: 0.92rem;
   color: var(--ink-muted);
 }
 
@@ -737,7 +593,7 @@ body::before {
 }
 
 .letter-tap-hint {
-  margin: 6px 0 0;
+  margin: 4px 0 0;
   text-align: center;
   font-family: var(--font-sans);
   font-size: 0.72rem;
@@ -746,143 +602,60 @@ body::before {
 }
 
 /* ==========================================================================
-   Music Mini-Player Dock
+   Mobile & Compact Viewport Refinements (375px+)
    ========================================================================== */
-.music-dock {
-  position: fixed;
-  right: 18px;
-  bottom: 18px;
-  z-index: 30;
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: 10px;
-  max-width: calc(100vw - 24px);
-}
-
-.music-dock[hidden] {
-  display: none;
-}
-
-.music-toggle-btn {
-  appearance: none;
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  padding: 9px 15px;
-  border-radius: 999px;
-  border: 1px solid rgba(244, 167, 193, 0.28);
-  background: rgba(24, 13, 30, 0.88);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-  color: var(--ink-ivory);
-  font-family: var(--font-sans);
-  font-size: 0.78rem;
-  font-weight: 500;
-  cursor: pointer;
-  box-shadow: 0 10px 26px rgba(6, 2, 10, 0.55);
-  transition: border-color 0.2s ease, transform 0.2s ease, box-shadow 0.2s ease;
-  max-width: 100%;
-}
-
-.music-toggle-btn:hover {
-  transform: translateY(-1px);
-  border-color: rgba(255, 210, 125, 0.45);
-  box-shadow: 0 12px 30px rgba(6, 2, 10, 0.7), 0 0 14px rgba(244, 167, 193, 0.16);
-}
-
-.music-toggle-btn:focus-visible {
-  outline: 2px solid var(--gold-accent);
-  outline-offset: 2px;
-}
-
-.music-note-icon {
-  color: var(--gold-accent);
-  font-size: 0.92rem;
-  line-height: 1;
-  flex-shrink: 0;
-}
-
-.music-track-label {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  max-width: 220px;
-}
-
-.music-panel {
-  width: min(320px, calc(100vw - 24px));
-  padding: 10px;
-  border-radius: 16px;
-  border: 1px solid rgba(244, 167, 193, 0.25);
-  background: rgba(22, 12, 28, 0.94);
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
-  box-shadow: 0 18px 46px rgba(5, 2, 8, 0.78);
-}
-
-.music-panel[hidden] {
-  display: none;
-}
-
-.music-embed-slot {
-  width: 100%;
-  border-radius: 12px;
-  overflow: hidden;
-}
-
-.music-embed-slot iframe {
-  display: block;
-  width: 100%;
-  border: 0;
-  border-radius: 12px;
-}
-
-/* ==========================================================================
-   Mobile Refinements (375px+)
-   ========================================================================== */
-@media (max-width: 600px) {
-  .page-shell {
-    padding: 16px 8px 84px;
-    gap: 12px;
+@media (max-width: 760px) {
+  .hero-header {
+    top: max(12px, env(safe-area-inset-top));
+    width: calc(100vw - 24px);
   }
 
-  .bouquet-card {
-    padding: 12px 8px;
-    border-radius: 16px;
+  .bloom-whisper {
+    top: auto;
+    bottom: calc(max(12px, env(safe-area-inset-bottom)) + 96px);
+    max-width: calc(100vw - 24px);
+    padding: 7px 14px;
+    font-size: 0.9rem;
   }
 
-  .bouquet-card.is-3d-active,
-  .bouquet-card:has(> #bouquet-3d:not([hidden])) {
-    width: min(94vw, 420px);
-    padding: 0;
-    border-radius: 20px;
+  .bottom-bar {
+    bottom: calc(max(12px, env(safe-area-inset-bottom)) + 44px);
+    gap: 8px;
   }
 
-  #bouquet-3d {
-    height: clamp(330px, 50dvh, 430px);
+  body:has(#music-dock[hidden]) .bottom-bar {
+    bottom: max(14px, env(safe-area-inset-bottom));
   }
 
-  .stage-actions {
-    gap: 10px;
+  body:has(#music-dock[hidden]) .bloom-whisper {
+    bottom: calc(max(14px, env(safe-area-inset-bottom)) + 48px);
   }
 
-  .bouquet-hint {
-    max-width: 340px;
-    padding: 0 6px;
-    line-height: 1.4;
+  .control-pill {
+    padding: 7px 14px;
+    font-size: 0.75rem;
   }
 
   .music-dock {
     left: 50%;
     right: auto;
-    bottom: 12px;
+    bottom: max(12px, env(safe-area-inset-bottom));
     transform: translateX(-50%);
     align-items: center;
   }
 
+  .music-toggle-btn {
+    padding: 7px 14px;
+    font-size: 0.75rem;
+  }
+
   .music-track-label {
-    max-width: 200px;
+    max-width: 210px;
+  }
+
+  .letter-modal {
+    padding: 16px 16px;
+    border-radius: 18px;
   }
 }
 
@@ -890,21 +663,9 @@ body::before {
    Reduced Motion Respect
    ========================================================================== */
 @media (prefers-reduced-motion: reduce) {
-  #bouquet-canvas,
-  [data-envelope="true"] {
-    animation: none;
-  }
-
-  .rising-letter.is-rising,
-  .rising-letter.is-tucking,
   .letter-modal.is-open,
   .letter-modal.is-closing {
     animation: none;
-  }
-
-  .rising-letter.is-rising {
-    opacity: 1;
-    transform: translate(-50%, -92px) scale(1);
   }
 
   .letter-modal.is-open {
@@ -914,9 +675,18 @@ body::before {
 
   .letter-line,
   .bloom-whisper,
-  .open-letter-btn,
+  .control-pill,
+  .control-icon,
+  .music-toggle-btn,
+  .letter-close-btn,
   .letter-backdrop {
     transition: none;
+  }
+
+  .control-pill:hover,
+  .music-toggle-btn:hover,
+  #bloom-again-btn:hover .control-icon {
+    transform: none;
   }
 
   .letter-line {
