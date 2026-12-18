@@ -167,6 +167,7 @@ body.is-og-capture .intro-overlay,
 body.is-og-capture .bottom-bar,
 body.is-og-capture .music-dock,
 body.is-og-capture .bloom-caption,
+body.is-og-capture .turn-hint,
 body.is-og-capture .bloom-whisper {
   display: none !important;
 }
@@ -190,12 +191,18 @@ body.is-og-capture .bloom-whisper {
   height: 100dvh;
   display: block;
   background: var(--bg-void);
-  touch-action: none;
+  /* horizontal swipes turn the bouquet vertical swipes stay with the browser */
+  touch-action: pan-y;
+  overscroll-behavior: none;
   user-select: none;
   -webkit-user-select: none;
   -webkit-tap-highlight-color: transparent;
   outline: none;
-  cursor: default;
+  cursor: grab;
+}
+
+.bouquet-canvas.is-dragging {
+  cursor: grabbing;
 }
 
 .bouquet-canvas.is-interactive-hover {
@@ -348,6 +355,75 @@ body:has(.bloom-whisper.is-visible) .bloom-caption {
   opacity: 0;
   visibility: hidden;
   transition: opacity 0.12s ease, transform 0.12s ease, visibility 0.12s ease;
+}
+
+/* ==========================================================================
+   First Time Swipe To Turn Hint
+   ========================================================================== */
+.turn-hint {
+  position: fixed;
+  left: 50%;
+  /* wide screens share the caption slot since the hem sits right above it */
+  bottom: calc(max(16px, env(safe-area-inset-bottom)) + 48px);
+  transform: translate(-50%, 4px);
+  z-index: 20;
+  margin: 0;
+  width: max-content;
+  max-width: calc(100vw - 32px);
+  font-family: var(--font-serif);
+  font-style: italic;
+  font-size: clamp(0.8rem, 1.4vw, 0.9rem);
+  letter-spacing: 0.04em;
+  color: rgba(255, 210, 125, 0.72);
+  text-align: center;
+  text-shadow: 0 1px 12px rgba(0, 0, 0, 0.98);
+  pointer-events: none;
+  user-select: none;
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 0.6s ease, transform 0.6s ease, visibility 0.6s ease;
+}
+
+.turn-hint::before,
+.turn-hint::after {
+  display: inline-block;
+  font-style: normal;
+  animation: turn-hint-nudge 2.4s ease-in-out infinite;
+}
+
+.turn-hint::before {
+  content: '\2039';
+  margin-right: 0.5em;
+}
+
+.turn-hint::after {
+  content: '\203A';
+  margin-left: 0.5em;
+  animation-direction: reverse;
+}
+
+.turn-hint.is-visible {
+  opacity: 1;
+  visibility: visible;
+  transform: translate(-50%, 0);
+}
+
+body:has(.bloom-whisper.is-visible) .turn-hint {
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 0.12s ease, visibility 0.12s ease;
+}
+
+@media (min-width: 761px) {
+  body:has(.turn-hint.is-visible) .bloom-caption {
+    opacity: 0;
+    visibility: hidden;
+  }
+}
+
+@keyframes turn-hint-nudge {
+  0%, 100% { transform: translateX(0); }
+  50% { transform: translateX(-3px); }
 }
 
 /* ==========================================================================
@@ -887,6 +963,15 @@ body:has(.bloom-whisper.is-visible) .bloom-caption {
     font-size: 0.84rem;
   }
 
+  .turn-hint {
+    bottom: calc(max(12px, env(safe-area-inset-bottom)) + 120px);
+    font-size: 0.8rem;
+  }
+
+  body:has(#music-dock[hidden]) .turn-hint {
+    bottom: calc(max(14px, env(safe-area-inset-bottom)) + 74px);
+  }
+
   .bottom-bar {
     bottom: calc(max(12px, env(safe-area-inset-bottom)) + 44px);
     gap: 8px;
@@ -933,6 +1018,11 @@ body:has(.bloom-whisper.is-visible) .bloom-caption {
    Reduced Motion Respect
    ========================================================================== */
 @media (prefers-reduced-motion: reduce) {
+  .turn-hint::before,
+  .turn-hint::after {
+    animation: none;
+  }
+
   .letter-modal.is-open,
   .letter-modal.is-closing {
     animation: none;
@@ -948,6 +1038,7 @@ body:has(.bloom-whisper.is-visible) .bloom-caption {
   .letter-line,
   .bloom-whisper,
   .bloom-caption,
+  .turn-hint,
   .control-pill,
   .control-icon,
   .music-toggle-btn,

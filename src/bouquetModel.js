@@ -5,10 +5,12 @@
 
 export const BLOOM_DURATION = 8;
 export const LILY_COUNT = 5;
+// total lilies including the two back facing ones
+export const LILY_TOTAL = 7;
 
 export const ID = {
   NONE: 0,
-  LILY_BASE: 1, // lilies 1..5 => config.bloomWhispers[id - 1]
+  LILY_BASE: 1, // lilies 1..7 front five map to config.bloomWhispers back two reuse whispers via getLilyWhisperIndex
   BUD: 8,
   STEM: 9,
   WRAP: 10,
@@ -22,6 +24,7 @@ const PI = Math.PI;
 const TWO_PI = Math.PI * 2;
 
 // World-space bounding dimensions for dual-constraint viewport fitting
+// width covers the widest silhouette at any yaw so the fit never pulses while turning
 const WORLD_WIDTH = 1.58;
 const WORLD_HEIGHT = 2.04;
 const CAM_DIST = 5.4;
@@ -149,125 +152,166 @@ function buildBasis(yaw, pitch, roll, out) {
 //  Bouquet Botanical Specification: Lush Cohesive Florist Dome (ZERO Center Hole!)
 // ----------------------------------------------------------------------------
 
-// 5 Distinct, Countable Front-Facing 6-Pointed Stargazer Lilies
-// Center spacing >= 0.39-0.55 vs radius 0.248-0.275 so neighboring star tips only lightly kiss!
+// 7 stargazer lilies spread around the cone
+// the front five keep todays composition but sit at varied depth and turn outward
+// the back two face away so the bouquet stays full when turned around
 const LILIES = [
   {
-    // 0: Hero Top-Center Star
-    x: 0.00, y: 0.60, z: 0.28,
+    // 0 hero top center tipped slightly up so it reads from every side
+    x: 0.00, y: 0.60, z: 0.12,
     radius: 0.275,
-    yaw: 0.03, pitch: -0.06, roll: 0.22,
+    yaw: 0.03, pitch: -0.16, roll: 0.22,
     maxOpen: 1.04,
     depthLit: 1.04,
     bloomStart: 2.60, bloomDur: 1.85,
     stemDelay: 0.00,
-    stemBaseX: -0.01, stemCtrlX: 0.02, stemCtrlY: 0.06, stemCtrlZ: -0.08,
-    phase: 0.4, seed: 11, tint: 0.00,
+    stemBaseX: -0.01, stemCtrlX: 0.02, stemCtrlY: 0.06, stemCtrlZ: 0.00,
+    phase: 0.4, seed: 11, tint: 0.00, whisper: 0,
   },
   {
-    // 1: Mid-Left Star
-    x: -0.45, y: 0.36, z: 0.14,
+    // 1 mid left turned toward the left side
+    x: -0.44, y: 0.36, z: 0.04,
     radius: 0.252,
-    yaw: -0.20, pitch: -0.03, roll: 0.65,
+    yaw: -0.58, pitch: -0.03, roll: 0.65,
     maxOpen: 1.01,
-    depthLit: 0.90,
+    depthLit: 0.92,
     bloomStart: 3.15, bloomDur: 1.80,
     stemDelay: 0.10,
-    stemBaseX: -0.04, stemCtrlX: -0.22, stemCtrlY: -0.04, stemCtrlZ: -0.02,
-    phase: 1.7, seed: 27, tint: -0.02,
+    stemBaseX: -0.04, stemCtrlX: -0.22, stemCtrlY: -0.04, stemCtrlZ: 0.02,
+    phase: 1.7, seed: 27, tint: -0.02, whisper: 1,
   },
   {
-    // 2: Mid-Right Star
-    x: 0.46, y: 0.34, z: 0.16,
+    // 2 mid right turned toward the right side
+    x: 0.45, y: 0.34, z: 0.06,
     radius: 0.255,
-    yaw: 0.20, pitch: -0.03, roll: -0.24,
+    yaw: 0.58, pitch: -0.03, roll: -0.24,
     maxOpen: 1.02,
-    depthLit: 0.92,
+    depthLit: 0.94,
     bloomStart: 3.70, bloomDur: 1.80,
     stemDelay: 0.14,
-    stemBaseX: 0.04, stemCtrlX: 0.22, stemCtrlY: -0.04, stemCtrlZ: -0.01,
-    phase: 3.1, seed: 43, tint: 0.02,
+    stemBaseX: 0.04, stemCtrlX: 0.22, stemCtrlY: -0.04, stemCtrlZ: 0.03,
+    phase: 3.1, seed: 43, tint: 0.02, whisper: 2,
   },
   {
-    // 3: Lower-Left Forward Star
+    // 3 lower left forward
     x: -0.27, y: 0.01, z: 0.32,
     radius: 0.248,
-    yaw: -0.13, pitch: 0.05, roll: 0.88,
+    yaw: -0.22, pitch: 0.05, roll: 0.88,
     maxOpen: 1.00,
     depthLit: 1.00,
     bloomStart: 4.25, bloomDur: 1.75,
     stemDelay: 0.22,
-    stemBaseX: -0.03, stemCtrlX: -0.14, stemCtrlY: -0.22, stemCtrlZ: 0.12,
-    phase: 4.4, seed: 59, tint: -0.02,
+    stemBaseX: -0.03, stemCtrlX: -0.14, stemCtrlY: -0.22, stemCtrlZ: 0.14,
+    phase: 4.4, seed: 59, tint: -0.02, whisper: 3,
   },
   {
-    // 4: Lower-Right Forward Star
+    // 4 lower right forward
     x: 0.28, y: 0.00, z: 0.34,
     radius: 0.252,
-    yaw: 0.13, pitch: 0.04, roll: -0.60,
+    yaw: 0.22, pitch: 0.04, roll: -0.60,
     maxOpen: 1.02,
     depthLit: 1.03,
     bloomStart: 4.80, bloomDur: 1.85,
     stemDelay: 0.28,
-    stemBaseX: 0.03, stemCtrlX: 0.15, stemCtrlY: -0.22, stemCtrlZ: 0.13,
-    phase: 5.5, seed: 74, tint: 0.02,
+    stemBaseX: 0.03, stemCtrlX: 0.15, stemCtrlY: -0.22, stemCtrlZ: 0.15,
+    phase: 5.5, seed: 74, tint: 0.02, whisper: 4,
+  },
+  {
+    // 5 back left facing away
+    x: -0.22, y: 0.40, z: -0.28,
+    radius: 0.250,
+    yaw: PI + 0.52, pitch: -0.10, roll: 0.40,
+    maxOpen: 1.01,
+    depthLit: 0.98,
+    bloomStart: 3.40, bloomDur: 1.80,
+    stemDelay: 0.16,
+    stemBaseX: -0.02, stemCtrlX: -0.08, stemCtrlY: 0.26, stemCtrlZ: 0.00,
+    phase: 2.6, seed: 88, tint: 0.01, whisper: 1,
+  },
+  {
+    // 6 back right facing away
+    x: 0.24, y: 0.24, z: -0.30,
+    radius: 0.248,
+    yaw: PI - 0.48, pitch: -0.04, roll: -0.50,
+    maxOpen: 1.00,
+    depthLit: 0.98,
+    bloomStart: 4.05, bloomDur: 1.80,
+    stemDelay: 0.24,
+    stemBaseX: 0.02, stemCtrlX: 0.08, stemCtrlY: 0.12, stemCtrlZ: 0.00,
+    phase: 4.9, seed: 97, tint: -0.01, whisper: 2,
   },
 ];
 
-// Draw order front-most Z to back-most Z for maximum Early-Z rejection
-const LILY_DRAW_ORDER = [4, 3, 0, 2, 1];
+// lilies are sorted by rotated depth each frame for early z rejection
+const lilyOrder = LILIES.map((_, i) => i);
+const lilyDepth = new Float32Array(LILIES.length);
 
-// 3 Closed Pink-Tipped Emerald Buds balanced gracefully around the upper crown
+// 4 closed pink tipped buds balanced around the crown one of them at the back
 const BUDS = [
   {
-    // Upper-Left Crown Bud
+    // upper left crown bud
     x: -0.29, y: 0.77, z: -0.02,
     dx: -0.30, dy: 0.94, dz: 0.12,
     length: 0.22, radius: 0.068,
-    stemBaseX: -0.02, stemCtrlX: -0.16, stemCtrlY: 0.18, stemCtrlZ: -0.05,
+    stemBaseX: -0.02, stemCtrlX: -0.16, stemCtrlY: 0.18, stemCtrlZ: -0.03,
     stemDelay: 0.12, emergeStart: 1.95, emergeDur: 1.25,
     phase: 2.3, pinkness: 0.82,
   },
   {
-    // Upper-Right Crown Bud
+    // upper right crown bud
     x: 0.28, y: 0.78, z: -0.01,
     dx: 0.28, dy: 0.95, dz: 0.12,
     length: 0.22, radius: 0.070,
-    stemBaseX: 0.02, stemCtrlX: 0.14, stemCtrlY: 0.20, stemCtrlZ: -0.05,
+    stemBaseX: 0.02, stemCtrlX: 0.14, stemCtrlY: 0.20, stemCtrlZ: -0.03,
     stemDelay: 0.06, emergeStart: 1.85, emergeDur: 1.30,
     phase: 0.9, pinkness: 0.88,
   },
   {
-    // Outer-Right Silhouette Bud
-    x: 0.56, y: 0.55, z: 0.00,
-    dx: 0.54, dy: 0.82, dz: 0.14,
+    // outer right silhouette bud leaning back
+    x: 0.56, y: 0.55, z: -0.12,
+    dx: 0.54, dy: 0.82, dz: -0.18,
     length: 0.20, radius: 0.064,
-    stemBaseX: 0.05, stemCtrlX: 0.30, stemCtrlY: 0.04, stemCtrlZ: -0.04,
+    stemBaseX: 0.05, stemCtrlX: 0.26, stemCtrlY: 0.10, stemCtrlZ: -0.02,
     stemDelay: 0.24, emergeStart: 2.20, emergeDur: 1.25,
     phase: 3.9, pinkness: 0.86,
   },
+  {
+    // back crown bud
+    x: 0.02, y: 0.74, z: -0.30,
+    dx: 0.05, dy: 0.86, dz: -0.50,
+    length: 0.21, radius: 0.066,
+    stemBaseX: 0.00, stemCtrlX: 0.02, stemCtrlY: 0.40, stemCtrlZ: -0.02,
+    stemDelay: 0.18, emergeStart: 2.05, emergeDur: 1.25,
+    phase: 5.1, pinkness: 0.84,
+  },
 ];
 
-// Sweeping Emerald Lance Leaves + subtle darker center foliage nest tucked behind (0.00, 0.28, -0.10)
+// sweeping emerald lance leaves around the whole bouquet plus a darker center nest
 const LEAVES = [
-  // Left outer sweeping leaves (tucked cleanly behind Lily 1 & 3 petals!)
-  { bx: -0.16, by: -0.16, bz: -0.03, dx: -0.90, dy: 0.32, dz: 0.04, len: 0.44, wid: 0.062, droop: 0.22, twist: 0.26, start: 0.70, phase: 0.5 },
-  { bx: -0.24, by: 0.06, bz: -0.06, dx: -0.92, dy: 0.38, dz: 0.02, len: 0.41, wid: 0.058, droop: 0.18, twist: -0.22, start: 0.95, phase: 1.6 },
+  // left outer sweeping leaves
+  { bx: -0.16, by: -0.16, bz: 0.00, dx: -0.90, dy: 0.32, dz: 0.04, len: 0.44, wid: 0.062, droop: 0.22, twist: 0.26, start: 0.70, phase: 0.5 },
+  { bx: -0.24, by: 0.06, bz: -0.04, dx: -0.92, dy: 0.38, dz: -0.10, len: 0.41, wid: 0.058, droop: 0.18, twist: -0.22, start: 0.95, phase: 1.6 },
   { bx: -0.22, by: 0.38, bz: -0.09, dx: -0.74, dy: 0.66, dz: -0.06, len: 0.35, wid: 0.054, droop: 0.14, twist: 0.18, start: 1.22, phase: 2.8 },
-  // Right outer sweeping leaves (tucked cleanly behind Lily 2 & 4 petals!)
-  { bx: 0.17, by: -0.15, bz: -0.03, dx: 0.90, dy: 0.34, dz: 0.04, len: 0.44, wid: 0.062, droop: 0.23, twist: -0.24, start: 0.75, phase: 1.1 },
-  { bx: 0.25, by: 0.08, bz: -0.06, dx: 0.90, dy: 0.42, dz: 0.02, len: 0.40, wid: 0.056, droop: 0.17, twist: 0.22, start: 1.02, phase: 2.2 },
+  // right outer sweeping leaves
+  { bx: 0.17, by: -0.15, bz: 0.00, dx: 0.90, dy: 0.34, dz: 0.04, len: 0.44, wid: 0.062, droop: 0.23, twist: -0.24, start: 0.75, phase: 1.1 },
+  { bx: 0.25, by: 0.08, bz: -0.04, dx: 0.90, dy: 0.42, dz: -0.10, len: 0.40, wid: 0.056, droop: 0.17, twist: 0.22, start: 1.02, phase: 2.2 },
   { bx: 0.20, by: 0.42, bz: -0.09, dx: 0.64, dy: 0.75, dz: -0.06, len: 0.34, wid: 0.054, droop: 0.14, twist: -0.20, start: 1.30, phase: 3.5 },
-  // Neat darker-emerald foliage cluster tucked behind dome center (0.00, 0.28, z = -0.10)
-  // Fills the inner gap lushly while keeping all 5 bright pink 6-pointed stars popping in front!
-  { bx: -0.06, by: 0.08, bz: -0.10, dx: -0.42, dy: 0.88, dz: -0.04, len: 0.42, wid: 0.072, droop: 0.12, twist: 0.18, start: 1.00, phase: 4.1, dark: 1 },
-  { bx: 0.00, by: 0.05, bz: -0.11, dx: 0.06, dy: 0.99, dz: -0.04, len: 0.46, wid: 0.078, droop: 0.10, twist: -0.12, start: 1.06, phase: 4.7, dark: 1 },
-  { bx: 0.07, by: 0.08, bz: -0.10, dx: 0.44, dy: 0.87, dz: -0.04, len: 0.42, wid: 0.072, droop: 0.12, twist: -0.18, start: 1.12, phase: 5.2, dark: 1 },
-  { bx: -0.02, by: 0.16, bz: -0.10, dx: -0.78, dy: 0.56, dz: -0.04, len: 0.34, wid: 0.066, droop: 0.14, twist: 0.24, start: 1.16, phase: 3.8, dark: 1 },
-  { bx: 0.03, by: 0.16, bz: -0.10, dx: 0.78, dy: 0.56, dz: -0.04, len: 0.34, wid: 0.066, droop: 0.14, twist: -0.24, start: 1.20, phase: 5.8, dark: 1 },
-  // Front collar-draping lower leaves (below Lily 3 & 4, hugging the purple collar!)
-  { bx: -0.14, by: -0.23, bz: 0.06, dx: -0.88, dy: 0.08, dz: 0.22, len: 0.35, wid: 0.054, droop: 0.22, twist: 0.28, start: 0.85, phase: 2.0 },
-  { bx: 0.15, by: -0.22, bz: 0.06, dx: 0.88, dy: 0.10, dz: 0.22, len: 0.34, wid: 0.052, droop: 0.22, twist: -0.26, start: 0.90, phase: 3.2 },
+  // darker center foliage nest
+  { bx: -0.06, by: 0.08, bz: -0.08, dx: -0.42, dy: 0.88, dz: -0.04, len: 0.42, wid: 0.072, droop: 0.12, twist: 0.18, start: 1.00, phase: 4.1, dark: 1 },
+  { bx: 0.00, by: 0.05, bz: -0.08, dx: 0.06, dy: 0.99, dz: -0.04, len: 0.46, wid: 0.078, droop: 0.10, twist: -0.12, start: 1.06, phase: 4.7, dark: 1 },
+  { bx: 0.07, by: 0.08, bz: -0.08, dx: 0.44, dy: 0.87, dz: -0.04, len: 0.42, wid: 0.072, droop: 0.12, twist: -0.18, start: 1.12, phase: 5.2, dark: 1 },
+  { bx: -0.02, by: 0.16, bz: -0.08, dx: -0.78, dy: 0.56, dz: -0.04, len: 0.34, wid: 0.066, droop: 0.14, twist: 0.24, start: 1.16, phase: 3.8, dark: 1 },
+  { bx: 0.03, by: 0.16, bz: -0.08, dx: 0.78, dy: 0.56, dz: -0.04, len: 0.34, wid: 0.066, droop: 0.14, twist: -0.24, start: 1.20, phase: 5.8, dark: 1 },
+  { bx: 0.00, by: 0.12, bz: -0.12, dx: 0.00, dy: 0.80, dz: -0.60, len: 0.40, wid: 0.072, droop: 0.12, twist: 0.10, start: 1.10, phase: 0.2, dark: 1 },
+  // front collar draping lower leaves
+  { bx: -0.14, by: -0.23, bz: 0.08, dx: -0.88, dy: 0.08, dz: 0.22, len: 0.35, wid: 0.054, droop: 0.22, twist: 0.28, start: 0.85, phase: 2.0 },
+  { bx: 0.15, by: -0.22, bz: 0.08, dx: 0.88, dy: 0.10, dz: 0.22, len: 0.34, wid: 0.052, droop: 0.22, twist: -0.26, start: 0.90, phase: 3.2 },
+  // back and side sweeping leaves so the turned views stay lush
+  { bx: -0.12, by: 0.14, bz: -0.16, dx: -0.62, dy: 0.40, dz: -0.68, len: 0.40, wid: 0.060, droop: 0.20, twist: 0.22, start: 0.80, phase: 0.9 },
+  { bx: 0.13, by: 0.14, bz: -0.16, dx: 0.62, dy: 0.42, dz: -0.68, len: 0.40, wid: 0.060, droop: 0.20, twist: -0.22, start: 0.88, phase: 2.5 },
+  { bx: 0.00, by: 0.20, bz: -0.18, dx: 0.04, dy: 0.52, dz: -0.86, len: 0.38, wid: 0.062, droop: 0.20, twist: 0.16, start: 0.96, phase: 4.4 },
+  { bx: -0.10, by: 0.34, bz: -0.20, dx: -0.40, dy: 0.62, dz: -0.68, len: 0.34, wid: 0.054, droop: 0.15, twist: -0.18, start: 1.18, phase: 5.4 },
+  { bx: 0.10, by: 0.32, bz: -0.20, dx: 0.44, dy: 0.60, dz: -0.66, len: 0.34, wid: 0.054, droop: 0.15, twist: 0.18, start: 1.24, phase: 1.3 },
 ];
 
 // Tucked Cream Envelope placement & dimensions (prominent, crisp, front-most Z!)
@@ -309,6 +353,8 @@ export function createBouquetModel(/* opts = {} */) {
   const vLit = new Float32Array(MAX_VERTS);
   const vSpec = new Float32Array(MAX_VERTS);
   const vAux = new Float32Array(MAX_VERTS);
+  // 1 where the viewer sees the back side of a sheet
+  const vBack = new Float32Array(MAX_VERTS);
 
   // Material uniform scratch state
   let mSeed = 0;
@@ -349,6 +395,7 @@ export function createBouquetModel(/* opts = {} */) {
     time: 0,
     breezeX: 0,
     breezeY: 0,
+    facing: 1,
   };
 
   function setupProjection(cols, rows, opts) {
@@ -366,8 +413,11 @@ export function createBouquetModel(/* opts = {} */) {
     const scaleByW = (physW * 0.90) / WORLD_WIDTH;
     const scale = scaleByH < scaleByW ? scaleByH : scaleByW;
 
-    const yaw = parallaxX * 0.16;
-    const pitch = -parallaxY * 0.09;
+    // unbounded drag yaw plus the small pointer parallax on top
+    const rotationY = (opts && Number.isFinite(opts.rotationY)) ? opts.rotationY : 0;
+    const rotationX = (opts && Number.isFinite(opts.rotationX)) ? clamp(opts.rotationX, -0.4, 0.4) : 0;
+    const yaw = rotationY + parallaxX * 0.16;
+    const pitch = rotationX - parallaxY * 0.09;
 
     proj.cols = cols;
     proj.rows = rows;
@@ -380,6 +430,8 @@ export function createBouquetModel(/* opts = {} */) {
     proj.sinY = Math.sin(yaw);
     proj.cosP = Math.cos(pitch);
     proj.sinP = Math.sin(pitch);
+    // 1 when the front faces the viewer 0 from the side and behind
+    proj.facing = proj.cosY > 0 ? proj.cosY : 0;
     proj.time = time;
     proj.swayFade = time === 0 ? 0 : Math.min(1, Math.abs(time) * 0.85);
     proj.breezeX = breezeX;
@@ -482,6 +534,8 @@ export function createBouquetModel(/* opts = {} */) {
     const cx0 = proj.centerX, cy0 = proj.centerY;
     const isPetal = matType === MAT_PETAL;
     const isBud = matType === MAT_BUD;
+    // leaves and paper are parametrized with their outer face on the negative normal
+    const flipFront = matType === MAT_LEAF || matType === MAT_PAPER;
 
     for (let i = 0; i <= nu; i++) {
       const i0 = i > 0 ? i - 1 : 0;
@@ -518,6 +572,8 @@ export function createBouquetModel(/* opts = {} */) {
         let vny = ny2 / nLen;
         let vnz = nz2 / nLen;
 
+        // back side flag feeds the darker petal leaf and paper back shading
+        vBack[idx] = (flipFront ? vnz > 0 : vnz < 0) ? 1 : 0;
         let backDim = 1.0;
         if (vnz < 0) {
           vnx = -vnx;
@@ -596,6 +652,7 @@ export function createBouquetModel(/* opts = {} */) {
     const l0 = vLit[a], l1 = vLit[b], l2 = vLit[c];
     const s0 = vSpec[a], s1 = vSpec[b], s2 = vSpec[c];
     const a0 = vAux[a], a1 = vAux[b], a2 = vAux[c];
+    const b0 = vBack[a], b1 = vBack[b], b2 = vBack[c];
 
     const dw0dx = -(y2 - y1) * invArea;
     const dw0dy = (x2 - x1) * invArea;
@@ -633,7 +690,35 @@ export function createBouquetModel(/* opts = {} */) {
 
             let r = 0, g = 0, bb = 0;
 
-            if (matType === MAT_PETAL) {
+            const back = w0 * b0 + w1 * b1 + w2 * b2;
+            if (matType === MAT_PETAL && back > 0.5) {
+              // petal back is a dusty rose with a green base and pale rim
+              const av = v < 0 ? -v : v;
+              const ruffleOff = (w0 * a0 + w1 * a1 + w2 * a2) * 0.028;
+              const edgeT = clamp((av - (0.80 + ruffleOff)) * 10.0, 0, 1);
+              const tipT = clamp((u - 0.88) * 11.5, 0, 1);
+              const rim = (edgeT > tipT ? edgeT : tipT) * 0.7;
+              const greenBase = clamp((0.30 - u) * 4.0, 0, 1);
+              const midrib = (1 / (1 + av * av * 20)) * clamp((u - 0.12) * 3.0, 0, 1);
+              r = 206 - midrib * 30 + mTint * 14;
+              g = 70 + av * 40 - midrib * 10;
+              bb = 132 + av * 28 - midrib * 18;
+              const gz = greenBase > mBudGreen ? greenBase : mBudGreen;
+              if (gz > 0.01) {
+                r += (70 - r) * gz;
+                g += (170 - g) * gz;
+                bb += (92 - bb) * gz;
+              }
+              if (rim > 0.01) {
+                r += (236 - r) * rim;
+                g += (196 - g) * rim;
+                bb += (220 - bb) * rim;
+              }
+              const litB = clamp(lit * 0.80 * mDepthLit * (0.80 + 0.20 * clamp(u * 4, 0, 1)), 0.22, 1.0);
+              r = r * litB + spec * 18;
+              g = g * litB + spec * 12;
+              bb = bb * litB + spec * 16;
+            } else if (matType === MAT_PETAL) {
               // ============================================================
               //  STARGAZER PINK ORIENTAL LILY BOTANICAL SHADER
               // ============================================================
@@ -726,7 +811,9 @@ export function createBouquetModel(/* opts = {} */) {
                 waistDim = 0.56 + 0.44 * (u * 4.17);
               }
               const topFoldHi = mPaperTopBias > 0 && u > 0.82 ? (u - 0.82) * 1.8 : 0;
-              const shade = clamp(lit * 0.80 * waistDim + ridgeHi - valleyAo + topFoldHi, 0.08, 1.20);
+              // inside of the cone reads as a deeper shadowed violet
+              const insideDim = 1 - back * 0.34;
+              const shade = clamp((lit * 0.80 * waistDim + ridgeHi - valleyAo + topFoldHi) * insideDim, 0.08, 1.20);
 
               if (mPaperTissue > 0) {
                 r = 26 + 52 * shade + edgeBorder * 28;
@@ -775,9 +862,12 @@ export function createBouquetModel(/* opts = {} */) {
               const tipFresh = u > 0.55 ? (u - 0.55) * 0.42 : 0;
               const shade = clamp(lit * (0.78 + 0.24 * u) + edgeHi, 0.22, 1.16);
               const baseAo = (u < 0.24 ? (0.74 + 0.26 * (u * 4.17)) : 1.0) * mLeafShade;
-              r = (20 + 48 * shade + vein * 82 + tipFresh * 38 + spec * 36) * baseAo;
-              g = (94 + 134 * shade + vein * 68 + tipFresh * 30 + spec * 46) * baseAo;
-              bb = (46 + 76 * shade + vein * 34 + tipFresh * 16 + spec * 24) * baseAo;
+              // leaf undersides are darker and a touch cooler with a softer vein
+              const backAo = 1 - back * 0.36;
+              const veinK = 1 - back * 0.45;
+              r = (20 + 48 * shade + vein * 82 * veinK + tipFresh * 38 + spec * 36) * baseAo * backAo;
+              g = (94 + 134 * shade + vein * 68 * veinK + tipFresh * 30 + spec * 46) * baseAo * backAo;
+              bb = (46 + 76 * shade + vein * 34 * veinK + tipFresh * 16 + spec * 24) * baseAo * (1 - back * 0.22);
             } else if (matType === MAT_BUD) {
               // ============================================================
               //  VIBRANT SATURATED RIBBED BUD (EMERALD -> CHARTREUSE -> ROSE-PINK!)
@@ -1067,7 +1157,7 @@ export function createBouquetModel(/* opts = {} */) {
   }
 
   function renderStemsAndLeaves(t) {
-    // A) 5 Lily Stems
+    // a lily stems
     for (let i = 0; i < LILIES.length; i++) {
       const f = LILIES[i];
       const prog = easeOutCubic(clamp((t - f.stemDelay) / 1.95, 0, 1));
@@ -1079,26 +1169,26 @@ export function createBouquetModel(/* opts = {} */) {
       const ez = f.z - basis.fz * 0.05;
 
       drawTube3D(
-        (u, out) => evalQuadraticStem(f.stemBaseX, -0.78, -0.04, f.stemCtrlX, f.stemCtrlY, f.stemCtrlZ, ex, ey, ez, f.phase, u, out),
+        (u, out) => evalQuadraticStem(f.stemBaseX, -0.78, 0.02, f.stemCtrlX, f.stemCtrlY, f.stemCtrlZ, ex, ey, ez, f.phase, u, out),
         prog, 10, 0.018, 0.013, ID.STEM,
         18, 92, 46, 84, 236, 134
       );
     }
 
-    // B) 3 Bud Stems
+    // b bud stems
     for (let i = 0; i < BUDS.length; i++) {
       const b = BUDS[i];
       const prog = easeOutCubic(clamp((t - b.stemDelay) / 1.90, 0, 1));
       if (prog <= 0.01) continue;
 
       drawTube3D(
-        (u, out) => evalQuadraticStem(b.stemBaseX, -0.76, -0.05, b.stemCtrlX, b.stemCtrlY, b.stemCtrlZ, b.x, b.y, b.z, b.phase, u, out),
+        (u, out) => evalQuadraticStem(b.stemBaseX, -0.76, 0.02, b.stemCtrlX, b.stemCtrlY, b.stemCtrlZ, b.x, b.y, b.z, b.phase, u, out),
         prog, 9, 0.016, 0.013, ID.STEM,
         22, 102, 52, 92, 242, 142
       );
     }
 
-    // C) 10 Sweeping 3D Lance Leaves
+    // c sweeping lance leaves
     const NU = 6, NV = 4, stride = NV + 1;
     for (let li = 0; li < LEAVES.length; li++) {
       const lf = LEAVES[li];
@@ -1161,216 +1251,30 @@ export function createBouquetModel(/* opts = {} */) {
   //  2. Sculpted Folded Purple Origami Wrapping Paper & Rose-Pink Satin Ribbon
   // --------------------------------------------------------------------------
 
-  function renderWrapBack(t) {
-    const prog = easeOutCubic(clamp((t - 0.90) / 1.75, 0, 1));
-    if (prog <= 0.02) return;
+  // wrapping paper cone that goes all the way around the stems
+  // waist sits under the ribbon and the rim is low at the front and high at the back
+  const CONE_WAIST_Y = -0.475;
+  const CONE_WAIST_Z = 0.08;
+  const CONE_WAIST_RX = 0.12;
+  const CONE_WAIST_RZ = 0.10;
+  const CONE_RIM_RX = 0.50;
+  const CONE_RIM_RZ = 0.36;
+  const CONE_RIM_Z = -0.03;
+  const CONE_PANELS = 8;
+  const RIBBON_RX = 0.165;
+  const RIBBON_RZ = 0.135;
+  const BOW_Z = CONE_WAIST_Z + RIBBON_RZ;
 
-    mEnvHalo = 0;
-    const NU = 6, NV = 7, stride = NV + 1;
-
-    // Crisp triangular origami purple wings flaring gracefully behind the lower lilies!
-    const panels = [
-      {
-        bx0: -0.13, bx1: -0.01, by: -0.47, bz: -0.12,
-        tx0: -0.56, tx1: -0.16, ty0: -0.02, ty1: 0.24, tz: -0.22,
-        pleatFreq: 2.5, pleatAmp: 0.042, tissue: 0, phase: 0.6,
-      },
-      {
-        bx0: 0.01, bx1: 0.13, by: -0.47, bz: -0.11,
-        tx0: 0.16, tx1: 0.56, ty0: 0.25, ty1: -0.01, tz: -0.20,
-        pleatFreq: 2.5, pleatAmp: 0.042, tissue: 0, phase: 1.7,
-      },
-      {
-        bx0: -0.12, bx1: 0.12, by: -0.45, bz: -0.09,
-        tx0: -0.36, tx1: 0.36, ty0: 0.04, ty1: 0.06, tz: -0.14,
-        pleatFreq: 3.0, pleatAmp: 0.028, tissue: 1, phase: 2.4,
-      },
-    ];
-
-    mPaperWaist = 0;
-    mPaperTopBias = 1;
-
-    for (let p = 0; p < panels.length; p++) {
-      const sp = panels[p];
-      const pProg = easeOutCubic(clamp(prog * 1.15 - p * 0.07, 0, 1));
-      if (pProg <= 0.02) continue;
-
-      for (let i = 0; i <= NU; i++) {
-        const u = i / NU;
-        const ug = u * pProg;
-        const flare = Math.pow(ug, 0.86);
-        for (let j = 0; j <= NV; j++) {
-          const vt = j / NV;
-          const v = vt * 2 - 1;
-          const idx = i * stride + j;
-
-          const bx = mix(sp.bx0, sp.bx1, vt);
-          const tx = mix(sp.tx0, sp.tx1, vt);
-          const topArch = Math.sin(vt * PI) * 0.04;
-          const ty = mix(sp.ty0, sp.ty1, vt) + topArch;
-
-          const pWave = Math.sin(v * PI * sp.pleatFreq + sp.phase);
-          const wx = mix(bx, tx, flare);
-          const wy = mix(sp.by, ty, ug);
-          const wz = mix(sp.bz, sp.tz, ug) + pWave * sp.pleatAmp * flare - Math.abs(v) * 0.02 * flare;
-
-          const sw = evalSway(wy, sp.phase, 0.44);
-          vWx[idx] = wx + sw.dx;
-          vWy[idx] = wy + sw.dy;
-          vWz[idx] = wz + sw.dz;
-          vU[idx] = u;
-          vV[idx] = v;
-          vAux[idx] = pWave;
-        }
-      }
-
-      mPaperTissue = sp.tissue;
-      rasterGrid(NU, NV, ID.WRAP, MAT_PAPER);
-    }
+  function coneRimY(theta) {
+    return -0.11 + 0.34 * (1 - Math.cos(theta)) * 0.5;
   }
 
-  function renderWrapFrontAndRibbon(t) {
-    const frontProg = easeOutCubic(clamp((t - 1.15) / 1.75, 0, 1));
-    if (frontProg <= 0.02) return;
-
-    // 1. Vivid Rose-Pink Satin Ribbon Band, Sculpted Teardrop Bow & Flowing Tails
-    const ribProg = easeOutCubic(clamp((t - 1.85) / 1.35, 0, 1));
-    if (ribProg > 0.02) {
-      const bowProg = easeOutBack(clamp((ribProg - 0.18) / 0.72, 0, 1));
-      if (bowProg > 0.02) {
-        const kSw = evalSway(-0.48, 0.6, 0.30);
-        stampEllipsoid(
-          kSw.dx, -0.48 + kSw.dy, 0.360 + kSw.dz,
-          0.042 * bowProg, 0.035 * bowProg, 0,
-          ID.WRAP,
-          248, 62, 152,
-          255, 194, 228
-        );
-
-        mSatinMode = -1;
-        const bNU = 12, bNV = 2, bStride = bNV + 1;
-        for (let side = -1; side <= 1; side += 2) {
-          for (let i = 0; i <= bNU; i++) {
-            const u = i / bNU;
-            const th = u * TWO_PI;
-            const cT = Math.cos(th), sT = Math.sin(th);
-            const lobe = 0.5 - 0.5 * cT; // 0 at knot -> 1 at outer tip -> 0 at knot
-            const sHalf = Math.sin(th * 0.5); // 0 at knot -> 1 at outer tip
-
-            const cx = side * (0.014 + 0.215 * lobe * bowProg);
-            const cy = -0.48 + (0.078 * sT * sHalf - 0.018 * lobe) * bowProg;
-            const cz = 0.334 + 0.032 * lobe + 0.010 * sT;
-
-            // Analytical tangent along teardrop loop for crisp constant-width normal offset!
-            const tx = side * (0.215 * 0.5 * sT);
-            const ty = 0.078 * (cT * sHalf + 0.5 * sT * Math.cos(th * 0.5)) - 0.018 * 0.5 * sT;
-            const tLen = Math.hypot(tx, ty) || 1;
-            const nx = -ty / tLen;
-            const ny = tx / tLen;
-
-            const strapHalf = (0.014 + 0.014 * lobe) * bowProg;
-
-            for (let j = 0; j <= bNV; j++) {
-              const v = (j / bNV) * 2 - 1;
-              const idx = i * bStride + j;
-              const wx = cx + nx * (v * strapHalf);
-              const wy = cy + ny * (v * strapHalf);
-              const wz = cz - v * v * 0.008;
-              const sw = evalSway(wy, side > 0 ? 1.0 : 0.4, 0.30);
-              vWx[idx] = wx + sw.dx;
-              vWy[idx] = wy + sw.dy;
-              vWz[idx] = wz + sw.dz;
-              vU[idx] = u;
-              vV[idx] = v;
-              vAux[idx] = lobe;
-            }
-          }
-          rasterGrid(bNU, bNV, ID.WRAP, MAT_SATIN);
-        }
-
-        const tailProg = easeOutCubic(clamp((ribProg - 0.25) / 0.75, 0, 1));
-        if (tailProg > 0.02) {
-          mSatinMode = 0;
-          const tNU = 7, tNV = 2, tStride = tNV + 1;
-          for (let side = -1; side <= 1; side += 2) {
-            const len = (side < 0 ? 0.35 : 0.40) * tailProg;
-            for (let i = 0; i <= tNU; i++) {
-              const u = i / tNU;
-              const cx = side * (0.024 + 0.145 * Math.pow(u, 0.85) + Math.sin(u * 4.4) * 0.026);
-              const cy = -0.49 - len * u;
-              const cz = 0.324 - 0.055 * u + Math.sin(u * 3.8) * 0.016;
-              const halfW = mix(0.018, 0.028, u) * (u > 0.88 ? 1 - (u - 0.88) * 5.5 : 1);
-              const sw = evalSway(cy, side > 0 ? 2.4 : 1.3, 0.46);
-
-              for (let j = 0; j <= tNV; j++) {
-                const v = (j / tNV) * 2 - 1;
-                const idx = i * tStride + j;
-                vWx[idx] = cx + v * halfW + sw.dx;
-                vWy[idx] = cy + sw.dy;
-                vWz[idx] = cz - Math.abs(v) * 0.005 + sw.dz;
-                vU[idx] = u;
-                vV[idx] = v;
-                vAux[idx] = 1;
-              }
-            }
-            rasterGrid(tNU, tNV, ID.WRAP, MAT_SATIN);
-          }
-        }
-      }
-
-      // Cinched satin waist band
-      const bandNU = 3, bandNV = 7, bandStride = bandNV + 1;
-      const bandSpread = Math.min(1, ribProg * 1.45);
-      for (let i = 0; i <= bandNU; i++) {
-        const u = i / bandNU;
-        const wy = mix(-0.508, -0.452, u);
-        for (let j = 0; j <= bandNV; j++) {
-          const v = (j / bandNV) * 2 - 1;
-          const idx = i * bandStride + j;
-          const ang = v * 1.24 * bandSpread;
-          const wx = Math.sin(ang) * 0.142;
-          const wz = 0.220 + Math.cos(ang) * 0.105;
-          const sw = evalSway(wy, 0.3, 0.28);
-          vWx[idx] = wx + sw.dx;
-          vWy[idx] = wy + sw.dy;
-          vWz[idx] = wz + sw.dz;
-          vU[idx] = u;
-          vV[idx] = v;
-          vAux[idx] = 1;
-        }
-      }
-      mSatinMode = 1;
-      rasterGrid(bandNU, bandNV, ID.WRAP, MAT_SATIN);
-    }
-
-    const NU = 6, NV = 8, stride = NV + 1;
-
-    // 2. Front Overlapping Asymmetric Origami Cone Panels
-    const frontPanels = [
-      {
-        zBias: 0.19,
-        waistX0: -0.09, waistX1: 0.13,
-        topX0: -0.09, topX1: 0.45,
-        topY0: -0.24, topY1: -0.06,
-        pleatPhase: 1.9, delay: 0.08,
-      },
-      {
-        zBias: 0.16,
-        waistX0: -0.13, waistX1: 0.10,
-        topX0: -0.45, topX1: 0.09,
-        topY0: -0.07, topY1: -0.25,
-        pleatPhase: 0.4, delay: 0.00,
-      },
-    ];
-
-    mPaperWaist = 0;
-    mPaperTissue = 0;
-    mPaperTopBias = 1;
-    if (t >= ENVELOPE_START) {
+  function setEnvelopeHalo(t) {
+    if (t >= ENVELOPE_START && proj.facing > 0.05) {
       const eb = getEnvelopeBasis(t);
       const ep = projectPoint(eb.cx, eb.cy, eb.cz);
       const sEnv = ep.persp * proj.scale;
-      mEnvHalo = eb.appear;
+      mEnvHalo = eb.appear * proj.facing * proj.facing;
       mEnvPx = ep.x;
       mEnvPy = ep.y;
       mEnvInvRx = 1 / Math.max(2, 0.225 * sEnv * proj.invAspect);
@@ -1378,78 +1282,220 @@ export function createBouquetModel(/* opts = {} */) {
     } else {
       mEnvHalo = 0;
     }
+  }
 
-    for (let p = 0; p < frontPanels.length; p++) {
-      const fp = frontPanels[p];
-      const pProg = easeOutCubic(clamp(frontProg * 1.12 - fp.delay, 0, 1));
+  function renderWrapCone(t) {
+    const prog = easeOutCubic(clamp((t - 0.90) / 1.75, 0, 1));
+    if (prog <= 0.02) return;
+
+    const NU = 6, NV = 5, stride = NV + 1;
+    const span = (TWO_PI / CONE_PANELS) * 1.24;
+
+    mPaperWaist = 0;
+    mPaperTissue = 0;
+    mPaperTopBias = 1;
+    setEnvelopeHalo(t);
+
+    for (let p = 0; p < CONE_PANELS; p++) {
+      const thetaC = (p + 0.5) * (TWO_PI / CONE_PANELS);
+      // back panels unfold first then the front ones like the old wings
+      const frontness = (1 + Math.cos(thetaC)) * 0.5;
+      const pProg = easeOutCubic(clamp(prog * 1.18 - frontness * 0.16, 0, 1));
       if (pProg <= 0.02) continue;
+
+      // alternate panels sit slightly outside so the overlaps read as folds
+      const layer = 1 + 0.035 * (p & 1);
+      const tilt = (p & 1) ? 1 : -1;
+      const phase = p * 1.37 + 0.6;
 
       for (let i = 0; i <= NU; i++) {
         const u = i / NU;
         const ug = u * pProg;
+        const flare = Math.pow(ug, 0.88);
+        const rxBase = mix(CONE_WAIST_RX, CONE_RIM_RX, flare) * layer;
+        const rzBase = mix(CONE_WAIST_RZ, CONE_RIM_RZ, flare) * layer;
+        const cz = mix(CONE_WAIST_Z, CONE_RIM_Z, ug);
         for (let j = 0; j <= NV; j++) {
           const vt = j / NV;
           const v = vt * 2 - 1;
           const idx = i * stride + j;
+          const theta = thetaC + v * span * 0.5;
+          const sT = Math.sin(theta), cT = Math.cos(theta);
 
-          const bx = mix(fp.waistX0, fp.waistX1, vt);
-          const tx = mix(fp.topX0, fp.topX1, vt);
-          const ty = mix(fp.topY0, fp.topY1, vt) + Math.sin(vt * PI) * 0.026;
+          const yTop = coneRimY(theta) + 0.04 * Math.sin(vt * PI) + 0.05 * tilt * v;
+          const wy = mix(CONE_WAIST_Y, yTop, ug);
+          const pWave = Math.sin(v * PI * 1.5 + phase);
+          const radial = pWave * 0.026 * flare - Math.abs(v) * 0.012 * flare;
 
-          const wrapCurve = Math.cos(v * 1.15) * (0.085 + 0.035 * (1 - ug));
-          const pWave = Math.sin(v * PI * 2.5 + ug * 2.4 + fp.pleatPhase);
-
-          const wx = mix(bx, tx, Math.pow(ug, 0.88));
-          const wy = mix(-0.475, ty, ug);
-          const wz = fp.zBias + wrapCurve + pWave * 0.026 * ug;
-
-          const sw = evalSway(wy, fp.pleatPhase, 0.40);
-          vWx[idx] = wx + sw.dx;
+          const sw = evalSway(wy, phase, 0.42);
+          vWx[idx] = sT * (rxBase + radial) + sw.dx;
           vWy[idx] = wy + sw.dy;
-          vWz[idx] = wz + sw.dz;
+          vWz[idx] = cz + cT * (rzBase + radial) + sw.dz;
           vU[idx] = u;
           vV[idx] = v;
           vAux[idx] = pWave;
         }
       }
-
       rasterGrid(NU, NV, ID.WRAP, MAT_PAPER);
     }
+  }
 
-    // 3. Pleated Lower Cone Skirt
+  function renderWrapSkirt(t) {
     const skirtProg = easeOutCubic(clamp((t - 1.10) / 1.55, 0, 1));
-    if (skirtProg > 0.02) {
-      for (let i = 0; i <= NU; i++) {
-        const u = i / NU;
-        const ug = u * skirtProg;
-        const yBase = mix(-0.475, -0.96, ug);
-        const halfW = mix(0.116, 0.350, Math.pow(ug, 0.88));
-        for (let j = 0; j <= NV; j++) {
-          const v = (j / NV) * 2 - 1;
-          const idx = i * stride + j;
-          const theta = v * 1.16;
-          const pWave = Math.cos(v * PI * 3.0);
-          const hemDrop = (0.042 * Math.cos(v * PI * 0.55) + 0.036 * v) * ug;
+    if (skirtProg <= 0.02) return;
 
-          const wx = Math.sin(theta) * halfW;
-          const wy = yBase - hemDrop;
-          const wz = Math.cos(theta) * (0.095 + 0.068 * ug) + 0.08 + pWave * 0.036 * ug;
+    const NU = 5, NV = 16, stride = NV + 1;
+    for (let i = 0; i <= NU; i++) {
+      const u = i / NU;
+      const ug = u * skirtProg;
+      const yBase = mix(CONE_WAIST_Y, -0.96, ug);
+      const halfW = mix(0.116, 0.350, Math.pow(ug, 0.88));
+      const halfD = 0.095 + 0.068 * ug;
+      for (let j = 0; j <= NV; j++) {
+        const vt = j / NV;
+        // reversed so the outer face matches the cone winding
+        const theta = (1 - vt) * TWO_PI;
+        const sT = Math.sin(theta), cT = Math.cos(theta);
+        const idx = i * stride + j;
+        const pWave = Math.cos(theta * 7);
+        const hemDrop = (0.026 + 0.018 * cT + 0.014 * sT) * ug;
+        const radial = 1 + pWave * 0.09 * ug;
 
-          const sw = evalSway(wy, 0.2, 0.24);
-          vWx[idx] = wx + sw.dx;
-          vWy[idx] = wy + sw.dy;
-          vWz[idx] = wz + sw.dz;
-          vU[idx] = u;
-          vV[idx] = v;
-          vAux[idx] = pWave;
+        const wx = sT * halfW * radial;
+        const wy = yBase - hemDrop;
+        const wz = CONE_WAIST_Z + cT * halfD * radial;
+
+        const sw = evalSway(wy, 0.2, 0.24);
+        vWx[idx] = wx + sw.dx;
+        vWy[idx] = wy + sw.dy;
+        vWz[idx] = wz + sw.dz;
+        vU[idx] = u;
+        vV[idx] = 0;
+        vAux[idx] = pWave;
+      }
+    }
+    mPaperTissue = 0;
+    mPaperWaist = 1;
+    mPaperTopBias = 0;
+    mEnvHalo = 0;
+    rasterGrid(NU, NV, ID.WRAP, MAT_PAPER);
+  }
+
+  function renderRibbon(t) {
+    const frontProg = easeOutCubic(clamp((t - 1.15) / 1.75, 0, 1));
+    if (frontProg <= 0.02) return;
+
+    // vivid rose pink satin ring sculpted teardrop bow and flowing tails
+    const ribProg = easeOutCubic(clamp((t - 1.85) / 1.35, 0, 1));
+    if (ribProg <= 0.02) return;
+
+    const bowProg = easeOutBack(clamp((ribProg - 0.18) / 0.72, 0, 1));
+    if (bowProg > 0.02) {
+      const kSw = evalSway(-0.48, 0.6, 0.30);
+      stampEllipsoid(
+        kSw.dx, -0.48 + kSw.dy, BOW_Z + 0.040 + kSw.dz,
+        0.042 * bowProg, 0.035 * bowProg, 0,
+        ID.WRAP,
+        248, 62, 152,
+        255, 194, 228
+      );
+
+      mSatinMode = -1;
+      const bNU = 12, bNV = 2, bStride = bNV + 1;
+      for (let side = -1; side <= 1; side += 2) {
+        for (let i = 0; i <= bNU; i++) {
+          const u = i / bNU;
+          const th = u * TWO_PI;
+          const cT = Math.cos(th), sT = Math.sin(th);
+          const lobe = 0.5 - 0.5 * cT;
+          const sHalf = Math.sin(th * 0.5);
+
+          const cx = side * (0.014 + 0.215 * lobe * bowProg);
+          const cy = -0.48 + (0.078 * sT * sHalf - 0.018 * lobe) * bowProg;
+          // lobes hug the ring and curl back toward the sides
+          const cz = BOW_Z + 0.014 + 0.032 * lobe + 0.010 * sT - 0.022 * lobe * lobe * bowProg;
+
+          const tx = side * (0.215 * 0.5 * sT);
+          const ty = 0.078 * (cT * sHalf + 0.5 * sT * Math.cos(th * 0.5)) - 0.018 * 0.5 * sT;
+          const tLen = Math.hypot(tx, ty) || 1;
+          const nx = -ty / tLen;
+          const ny = tx / tLen;
+
+          const strapHalf = (0.014 + 0.014 * lobe) * bowProg;
+
+          for (let j = 0; j <= bNV; j++) {
+            const v = (j / bNV) * 2 - 1;
+            const idx = i * bStride + j;
+            const wx = cx + nx * (v * strapHalf);
+            const wy = cy + ny * (v * strapHalf);
+            const wz = cz - v * v * 0.008;
+            const sw = evalSway(wy, side > 0 ? 1.0 : 0.4, 0.30);
+            vWx[idx] = wx + sw.dx;
+            vWy[idx] = wy + sw.dy;
+            vWz[idx] = wz + sw.dz;
+            vU[idx] = u;
+            vV[idx] = v;
+            vAux[idx] = lobe;
+          }
+        }
+        rasterGrid(bNU, bNV, ID.WRAP, MAT_SATIN);
+      }
+
+      const tailProg = easeOutCubic(clamp((ribProg - 0.25) / 0.75, 0, 1));
+      if (tailProg > 0.02) {
+        mSatinMode = 0;
+        const tNU = 7, tNV = 2, tStride = tNV + 1;
+        for (let side = -1; side <= 1; side += 2) {
+          const len = (side < 0 ? 0.35 : 0.40) * tailProg;
+          for (let i = 0; i <= tNU; i++) {
+            const u = i / tNU;
+            const cx = side * (0.024 + 0.145 * Math.pow(u, 0.85) + Math.sin(u * 4.4) * 0.026);
+            const cy = -0.49 - len * u;
+            // tails hang just outside the flaring skirt
+            const cz = BOW_Z + 0.022 + 0.062 * u + Math.sin(u * 3.8) * 0.014;
+            const halfW = mix(0.018, 0.028, u) * (u > 0.88 ? 1 - (u - 0.88) * 5.5 : 1);
+            const sw = evalSway(cy, side > 0 ? 2.4 : 1.3, 0.46);
+
+            for (let j = 0; j <= tNV; j++) {
+              const v = (j / tNV) * 2 - 1;
+              const idx = i * tStride + j;
+              vWx[idx] = cx + v * halfW + sw.dx;
+              vWy[idx] = cy + sw.dy;
+              vWz[idx] = cz - Math.abs(v) * 0.005 + sw.dz;
+              vU[idx] = u;
+              vV[idx] = v;
+              vAux[idx] = 1;
+            }
+          }
+          rasterGrid(tNU, tNV, ID.WRAP, MAT_SATIN);
         }
       }
-      mPaperTissue = 0;
-      mPaperWaist = 1;
-      mPaperTopBias = 0;
-      mEnvHalo = 0;
-      rasterGrid(NU, NV, ID.WRAP, MAT_PAPER);
     }
+
+    // cinched satin ring all the way around the waist
+    const bandNU = 3, bandNV = 18, bandStride = bandNV + 1;
+    const bandSpread = Math.min(1, ribProg * 1.45);
+    for (let i = 0; i <= bandNU; i++) {
+      const u = i / bandNU;
+      const wy = mix(-0.508, -0.452, u);
+      const bulge = 1 + 0.06 * Math.sin(u * PI);
+      for (let j = 0; j <= bandNV; j++) {
+        const v = (j / bandNV) * 2 - 1;
+        const idx = i * bandStride + j;
+        const ang = v * PI * bandSpread;
+        const wx = Math.sin(ang) * RIBBON_RX * bulge;
+        const wz = CONE_WAIST_Z + Math.cos(ang) * RIBBON_RZ * bulge;
+        const sw = evalSway(wy, 0.3, 0.28);
+        vWx[idx] = wx + sw.dx;
+        vWy[idx] = wy + sw.dy;
+        vWz[idx] = wz + sw.dz;
+        vU[idx] = u;
+        vV[idx] = v;
+        vAux[idx] = 1;
+      }
+    }
+    mSatinMode = 1;
+    rasterGrid(bandNU, bandNV, ID.WRAP, MAT_SATIN);
   }
 
   // --------------------------------------------------------------------------
@@ -1740,7 +1786,8 @@ export function createBouquetModel(/* opts = {} */) {
     const c32 = colorData32;
 
     // 1. Bold Glowing Crimson Wax Heart Seal (#ff2850) with gentle heartbeat pulse once landed
-    const sealFade = fade * (1 - smoothstep(0.05, 0.42, open));
+    // the screen facing heart stamp fades out once the front turns away
+    const sealFade = fade * (1 - smoothstep(0.05, 0.42, open)) * smoothstep(0.15, 0.55, proj.facing);
     if (sealFade > 0.05) {
       const sealPulse = (t >= ENVELOPE_END && open < 0.05 && proj.time > 0)
         ? (0.5 + 0.5 * Math.sin(proj.time * 2.8))
@@ -1876,6 +1923,15 @@ export function createBouquetModel(/* opts = {} */) {
   //  Public Model Interface
   // --------------------------------------------------------------------------
 
+  // nearest lilies first so the z test rejects hidden petals early at any yaw
+  function sortLiliesByDepth() {
+    for (let i = 0; i < LILIES.length; i++) {
+      const f = LILIES[i];
+      lilyDepth[i] = -f.x * proj.sinY + f.z * proj.cosY;
+    }
+    lilyOrder.sort((a, b) => lilyDepth[b] - lilyDepth[a]);
+  }
+
   function render(colorCtx, idCtx, cols, rows, opts = {}) {
     const c = Math.floor(cols);
     const r = Math.floor(rows);
@@ -1892,15 +1948,17 @@ export function createBouquetModel(/* opts = {} */) {
 
     // Front-to-back draw order maximizes Early-Z pixel rejection (< 4ms even at 300x145!)
     renderEnvelope(t, envelopeOpen, letterRise);
-    for (let i = 0; i < LILY_DRAW_ORDER.length; i++) {
-      renderLily(LILY_DRAW_ORDER[i], t);
+    sortLiliesByDepth();
+    for (let i = 0; i < lilyOrder.length; i++) {
+      renderLily(lilyOrder[i], t);
     }
-    renderWrapFrontAndRibbon(t);
+    renderRibbon(t);
+    renderWrapCone(t);
     for (let i = 0; i < BUDS.length; i++) {
       renderBud(BUDS[i], t);
     }
     renderStemsAndLeaves(t);
-    renderWrapBack(t);
+    renderWrapSkirt(t);
 
     // Paint exact anti-alias-free IDs: rgb(id * 20, 0, 0), alpha 255
     const total = c * r;
@@ -1931,8 +1989,8 @@ export function createBouquetModel(/* opts = {} */) {
     }
   }
 
-  function getLilyAnchor(index0to4, cols, rows, opts = {}) {
-    const idx = clamp(Math.floor(index0to4), 0, LILY_COUNT - 1);
+  function getLilyAnchor(index, cols, rows, opts = {}) {
+    const idx = clamp(Math.floor(index), 0, LILY_TOTAL - 1);
     setupProjection(Math.floor(cols) || 1, Math.floor(rows) || 1, opts);
     const center = computeLilyCenter(idx);
     const f = LILIES[idx];
@@ -1978,9 +2036,16 @@ export function createBouquetModel(/* opts = {} */) {
     return Number(t) >= ENVELOPE_START;
   }
 
+  // which config whisper a lily index reveals
+  function getLilyWhisperIndex(index) {
+    const f = LILIES[clamp(Math.floor(index), 0, LILY_TOTAL - 1)];
+    return f.whisper;
+  }
+
   return {
     render,
     getLilyAnchor,
+    getLilyWhisperIndex,
     getEnvelopeRect,
     isEnvelopeVisible,
   };
