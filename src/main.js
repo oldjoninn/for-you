@@ -1,4 +1,12 @@
-import { createBouquetModel, BLOOM_DURATION, ID, LILY_TOTAL } from './bouquetModel.js';
+import {
+  createBouquetModel,
+  BLOOM_DURATION,
+  ID,
+  LILY_TOTAL,
+  ZOOM_MIN,
+  ZOOM_MAX,
+  BUTTERFLY_COUNT,
+} from './bouquetModel.js';
 import { createAsciiRenderer } from './asciiRenderer.js';
 
 const config = window.BOUQUET_CONFIG || {};
@@ -36,6 +44,17 @@ const FRONT_EASE_MS = 600; // ease back to the front before the letter opens
 const BREEZE_DRAG_SPEED = 1.1; // px per ms a drag must exceed before it rustles the breeze
 const BREEZE_DRAG_GAIN = 0.16; // breeze strength from the speed above that threshold
 const TURN_HINT_KEY = 'for-you-turn-hint-seen';
+const LETTER_SWIPE_PX = 48; // horizontal swipe distance that turns a letter page
+
+// zoom tuning limits live in bouquetModel.js as ZOOM_MIN and ZOOM_MAX
+const WHEEL_ZOOM_SPEED = 0.0016; // zoom per wheel delta pixel
+const TRACKPAD_PINCH_SPEED = 0.012; // zoom per delta when the trackpad pinches with ctrl held
+const ZOOM_SMOOTHING = 14; // how quickly wheel zoom glides to its target
+const PAN_LIMIT = 0.42; // how far the zoomed view may shift per unit of extra zoom
+
+// butterflies
+const BUTTERFLY_FADE_S = 2.6; // seconds for butterflies to fly in after the bloom
+const BUTTERFLY_STARTLE_S = 6; // seconds a tapped butterfly stays startled
 
 const urlParams = typeof window !== 'undefined' && window.location
   ? new URLSearchParams(window.location.search)
@@ -143,6 +162,21 @@ let lastDragMove = null;
 let frontTween = null;
 let hasTurned = readTurnHintSeen();
 
+// zoom and pan pan is a fraction of the screen away from the default center
+let zoom = 1;
+let panX = 0;
+let panY = 0;
+let zoomTarget = 1;
+let panTargetX = 0;
+let panTargetY = 0;
+const activePointers = new Map();
+let pinch = null;
+
+// butterflies fly in once the bloom finishes and can be startled by a tap
+let butterflyPresence = 0;
+const butterflyStartleAge = new Float32Array(BUTTERFLY_COUNT).fill(-1);
+const butterflyStartleCount = new Int32Array(BUTTERFLY_COUNT);
+
 let envelopeOpen = 0;
 let letterRise = 0;
 const activeTweens = {
@@ -192,34 +226,54 @@ function formatRecipientTitle() {
   return 'For You';
 }
 
-function getKeepsakeNotes() {
-  if (Array.isArray(config.notes) && config.notes.length > 0) {
-    return config.notes;
+// the letter as a list of pages each page a list of paragraphs
+// accepts pages as arrays or as objects with paragraphs and falls back to a single paragraphs page
+function getLetterPages() {
+  const letter = config.letter || {};
+  const raw = Array.isArray(letter.pages) && letter.pages.length > 0
+    ? letter.pages
+    : [letter.paragraphs || []];
+  const pages = [];
+  for (let i = 0; i < raw.length; i += 1) {
+    const page = raw[i];
+    const paragraphs = Array.isArray(page)
+      ? page
+      : (page && Array.isArray(page.paragraphs) ? page.paragraphs : []);
+    pages.push({
+      paragraphs: paragraphs.filter((p) => typeof p === 'string' && p.trim()),
+      photo: page && !Array.isArray(page) ? page.photo : undefined,
+    });
   }
-  return [config.letter || {}];
+  return pages.length ? pages : [{ paragraphs: [] }];
 }
 
 // ---------------------------------------------------------------------------
 // 1. Initialize Page, Intro & Keepsake Letter Copy
 // ---------------------------------------------------------------------------
 function renderNote(index, immediateReveal = false) {
-  const notes = getKeepsakeNotes();
-  const total = notes.length;
-  currentNoteIndex = ((index % total) + total) % total;
-  const note = notes[currentNoteIndex] || {};
+  const letter = config.letter || {};
+  const pages = getLetterPages();
+  const total = pages.length;
+  currentNoteIndex = clamp(index, 0, total - 1);
+  const page = pages[currentNoteIndex];
+  const isFirst = currentNoteIndex === 0;
+  const isLast = currentNoteIndex === total - 1;
 
   if (letterOccasion) {
-    letterOccasion.textContent = note.occasion !== undefined ? note.occasion : (config.occasion || '');
+    letterOccasion.textContent = letter.occasion !== undefined ? letter.occasion : (config.occasion || '');
   }
   if (letterDate) {
-    letterDate.textContent = note.date || '';
+    letterDate.textContent = letter.date || '';
   }
+  // greeting opens page one
   if (letterGreeting) {
-    letterGreeting.textContent = note.greeting || '';
+    letterGreeting.textContent = isFirst ? (letter.greeting || '') : '';
+    letterGreeting.hidden = !isFirst || !letter.greeting;
   }
 
+  // the photo sits on page one unless a page brings its own
   if (letterPhotoWrap && letterPhoto && letterPhotoCaption) {
-    const photo = note.photo || {};
+    const photo = page.photo || (isFirst ? letter.photo : null) || {};
     const src = typeof photo.src === 'string' ? photo.src.trim() : '';
     if (src) {
       letterPhoto.src = src;
@@ -234,20 +288,30 @@ function renderNote(index, immediateReveal = false) {
     }
   }
 
+  // closing signature and postscript end the last page
   if (letterClosing) {
-    letterClosing.textContent = note.closing || '';
+    letterClosing.textContent = isLast ? (letter.closing || '') : '';
+    letterClosing.hidden = !isLast;
   }
   if (letterSignature) {
-    letterSignature.textContent = note.signature || config.sender || '';
+    letterSignature.textContent = isLast ? (letter.signature || config.sender || '') : '';
+    letterSignature.hidden = !isLast;
   }
   if (letterPostscript) {
-    letterPostscript.textContent = note.postscript || '';
+    letterPostscript.textContent = isLast ? (letter.postscript || '') : '';
+    letterPostscript.hidden = !isLast || !letter.postscript;
   }
 
   if (letterNav && letterCounter) {
     if (total > 1) {
       letterNav.hidden = false;
       letterCounter.textContent = `${currentNoteIndex + 1} / ${total}`;
+      if (letterPrevBtn) {
+        letterPrevBtn.disabled = isFirst;
+      }
+      if (letterNextBtn) {
+        letterNextBtn.disabled = isLast;
+      }
     } else {
       letterNav.hidden = true;
       letterCounter.textContent = '';
@@ -256,7 +320,7 @@ function renderNote(index, immediateReveal = false) {
 
   if (letterBody) {
     letterBody.replaceChildren();
-    const paragraphs = Array.isArray(note.paragraphs) ? note.paragraphs : [];
+    const paragraphs = page.paragraphs;
     const frag = document.createDocumentFragment();
     for (let i = 0; i < paragraphs.length; i += 1) {
       const p = document.createElement('p');
@@ -268,6 +332,33 @@ function renderNote(index, immediateReveal = false) {
       frag.appendChild(p);
     }
     letterBody.appendChild(frag);
+  }
+}
+
+// turn the letter by one page and replay the gentle line reveal
+function turnLetterPage(delta) {
+  const total = getLetterPages().length;
+  const next = clamp(currentNoteIndex + delta, 0, total - 1);
+  if (next === currentNoteIndex) {
+    return;
+  }
+  const reduced = prefersReducedMotion();
+  renderNote(next, reduced);
+  if (!reduced) {
+    revealLinesStaggered();
+  }
+  if (letterModal) {
+    letterModal.scrollTop = 0;
+  }
+  // keep keyboard focus on a usable button when one end disables
+  const active = document.activeElement;
+  if (active && active.disabled) {
+    const other = active === letterNextBtn ? letterPrevBtn : letterNextBtn;
+    if (other && !other.disabled) {
+      other.focus();
+    } else if (letterCloseBtn) {
+      letterCloseBtn.focus();
+    }
   }
 }
 
@@ -506,6 +597,13 @@ function getModelOpts(cellAspect) {
     breezeY,
     envelopeOpen,
     letterRise,
+    zoom,
+    panX,
+    panY,
+    // still frames skip the fade so butterflies simply sit in place
+    butterflies: prefersReducedMotion() || isOgMode ? butterflyTarget() : butterflyPresence,
+    butterflyStartleAge,
+    butterflyStartleCount,
   };
 }
 
@@ -522,6 +620,11 @@ function renderCurrentFrame({ stardustOnly = false } = {}) {
     return;
   }
   const renderTime = getRenderTime();
+  // stars drift one screen width per full turn so space turns with the bouquet
+  if (typeof renderer.setStarShift === 'function') {
+    const wrapped = ((rotationY % TWO_PI) + TWO_PI) % TWO_PI;
+    renderer.setStarShift((wrapped / TWO_PI) * grid.cols);
+  }
   if (stardustOnly) {
     renderer.clearSource();
   } else {
@@ -634,10 +737,18 @@ function easeRotationToFront(durationMs = FRONT_EASE_MS) {
     prevResolve();
   }
   const targetY = Math.round(rotationY / TWO_PI) * TWO_PI;
-  const delta = Math.abs(targetY - rotationY) + Math.abs(rotationX);
+  const delta = Math.abs(targetY - rotationY) + Math.abs(rotationX) +
+    Math.abs(zoom - 1) + Math.abs(panX) + Math.abs(panY);
+  zoomTarget = 1;
+  panTargetX = 0;
+  panTargetY = 0;
+  pinch = null;
   if (delta < 0.004 || prefersReducedMotion() || isOgMode) {
     rotationY = targetY;
     rotationX = 0;
+    zoom = 1;
+    panX = 0;
+    panY = 0;
     renderCurrentFrame();
     return Promise.resolve();
   }
@@ -651,6 +762,9 @@ function easeRotationToFront(durationMs = FRONT_EASE_MS) {
       clearTimeout(frontTween.fallbackTimer);
       rotationY = targetY;
       rotationX = 0;
+      zoom = 1;
+      panX = 0;
+      panY = 0;
       frontTween = null;
       resolve();
     };
@@ -658,6 +772,9 @@ function easeRotationToFront(durationMs = FRONT_EASE_MS) {
     frontTween = {
       fromY: rotationY,
       fromX: rotationX,
+      fromZoom: zoom,
+      fromPanX: panX,
+      fromPanY: panY,
       toY: targetY,
       start: performance.now(),
       duration,
@@ -675,6 +792,9 @@ function stepRotation(dt, now) {
     const e = easeInOutCubic(p);
     rotationY = frontTween.fromY + (frontTween.toY - frontTween.fromY) * e;
     rotationX = frontTween.fromX * (1 - e);
+    zoom = frontTween.fromZoom + (1 - frontTween.fromZoom) * e;
+    panX = frontTween.fromPanX * (1 - e);
+    panY = frontTween.fromPanY * (1 - e);
     if (p >= 1) {
       frontTween.finish();
     }
@@ -727,6 +847,150 @@ function stepRotation(dt, now) {
   if (rotationY > 4 * Math.PI || rotationY < -4 * Math.PI) {
     rotationY %= TWO_PI;
   }
+}
+
+// ---------------------------------------------------------------------------
+// 3c. zoom toward a point with pinch or wheel
+// ---------------------------------------------------------------------------
+function clampPan(z, x, y) {
+  const limit = Math.max(0, z - 1) * PAN_LIMIT;
+  return [clamp(x, -limit, limit), clamp(y, -limit, limit)];
+}
+
+// screen point as an offset from the default bouquet center in screen fractions
+function anchorFromClient(clientX, clientY) {
+  const rect = bouquetCanvas.getBoundingClientRect();
+  return [
+    (clientX - rect.left) / Math.max(1, rect.width) - 0.5,
+    (clientY - rect.top) / Math.max(1, rect.height) - 0.488,
+  ];
+}
+
+// zoom so the point under the anchor stays put
+function computeZoomAt(fromZoom, fromPanX, fromPanY, toZoom, ax, ay) {
+  const z = clamp(toZoom, ZOOM_MIN, ZOOM_MAX);
+  const k = z / fromZoom;
+  return [z, ...clampPan(z, ax - (ax - fromPanX) * k, ay - (ay - fromPanY) * k)];
+}
+
+function canZoom() {
+  return introDismissed && !isLetterOpen && !isAnimating && !frontTween;
+}
+
+function applyZoomImmediate(z, x, y) {
+  zoom = zoomTarget = z;
+  panX = panTargetX = x;
+  panY = panTargetY = y;
+  if (rafId === null) {
+    renderCurrentFrame();
+  }
+}
+
+function handleWheelZoom(e) {
+  if (!canZoom()) {
+    return;
+  }
+  e.preventDefault();
+  const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 400 : 1;
+  const speed = e.ctrlKey ? TRACKPAD_PINCH_SPEED : WHEEL_ZOOM_SPEED;
+  const factor = Math.exp(-e.deltaY * unit * speed);
+  const [ax, ay] = anchorFromClient(e.clientX, e.clientY);
+  const [z, x, y] = computeZoomAt(zoomTarget, panTargetX, panTargetY, zoomTarget * factor, ax, ay);
+  noteInteraction();
+  if (prefersReducedMotion() || rafId === null) {
+    applyZoomImmediate(z, x, y);
+  } else {
+    zoomTarget = z;
+    panTargetX = x;
+    panTargetY = y;
+  }
+}
+
+function stepZoom(dt) {
+  if (frontTween || pinch) {
+    return;
+  }
+  const k = 1 - Math.exp(-ZOOM_SMOOTHING * dt);
+  zoom += (zoomTarget - zoom) * k;
+  panX += (panTargetX - panX) * k;
+  panY += (panTargetY - panY) * k;
+  if (Math.abs(zoom - zoomTarget) < 0.0005) {
+    zoom = zoomTarget;
+  }
+}
+
+function pinchMetrics() {
+  const pts = Array.from(activePointers.values());
+  const a = pts[0];
+  const b = pts[1];
+  return {
+    dist: Math.max(1, Math.hypot(a.x - b.x, a.y - b.y)),
+    midX: (a.x + b.x) * 0.5,
+    midY: (a.y + b.y) * 0.5,
+  };
+}
+
+function startPinch() {
+  // a second finger turns the gesture into a pinch and cancels any turn
+  endDrag(false);
+  isPointerDown = false;
+  if (lastPointerDown) {
+    lastPointerDown.dragged = true;
+  }
+  const m = pinchMetrics();
+  const [ax, ay] = anchorFromClient(m.midX, m.midY);
+  pinch = { dist0: m.dist, zoom0: zoom, ax0: ax, ay0: ay, panX0: panX, panY0: panY };
+  noteInteraction();
+  spinVelocity = 0;
+}
+
+function updatePinch() {
+  if (!pinch || activePointers.size < 2) {
+    return;
+  }
+  const m = pinchMetrics();
+  const [ax, ay] = anchorFromClient(m.midX, m.midY);
+  const z = clamp(pinch.zoom0 * (m.dist / pinch.dist0), ZOOM_MIN, ZOOM_MAX);
+  // keep the content that started under the fingers under the moving midpoint
+  const k = z / pinch.zoom0;
+  const [x, y] = clampPan(z, ax - (pinch.ax0 - pinch.panX0) * k, ay - (pinch.ay0 - pinch.panY0) * k);
+  applyZoomImmediate(z, x, y);
+  noteInteraction();
+}
+
+// ---------------------------------------------------------------------------
+// 3d. butterflies
+// ---------------------------------------------------------------------------
+function butterflyTarget() {
+  return introDismissed && bloomTime >= BLOOM_DURATION ? 1 : 0;
+}
+
+function stepButterflies(dt) {
+  const target = butterflyTarget();
+  if (prefersReducedMotion() || isOgMode) {
+    butterflyPresence = target;
+  } else {
+    const step = dt / BUTTERFLY_FADE_S;
+    butterflyPresence = target > butterflyPresence
+      ? Math.min(target, butterflyPresence + step)
+      : Math.max(target, butterflyPresence - step * 1.6);
+  }
+  for (let i = 0; i < BUTTERFLY_COUNT; i += 1) {
+    if (butterflyStartleAge[i] >= 0) {
+      butterflyStartleAge[i] += dt;
+      if (butterflyStartleAge[i] > BUTTERFLY_STARTLE_S) {
+        butterflyStartleAge[i] = -1;
+      }
+    }
+  }
+}
+
+function startleButterfly(index) {
+  if (index < 0 || index >= BUTTERFLY_COUNT) {
+    return;
+  }
+  butterflyStartleCount[index] += 1;
+  butterflyStartleAge[index] = 0;
 }
 
 function updateTurnHint() {
@@ -845,6 +1109,8 @@ function tick(now) {
   }
 
   stepRotation(dt, now);
+  stepZoom(dt);
+  stepButterflies(dt);
   stepTween('envelopeOpen', now);
   stepTween('letterRise', now);
   updateBloomCaption();
@@ -1390,7 +1656,7 @@ function isInteractiveId(id) {
   const isLily = id >= ID.LILY_BASE && id < ID.LILY_BASE + LILY_TOTAL;
   const isBud = id === ID.BUD;
   const isEnvelope = id === ID.ENVELOPE && model.isEnvelopeVisible(bloomTime);
-  return isLily || isBud || isEnvelope;
+  return isLily || isBud || isEnvelope || id === ID.BUTTERFLY;
 }
 
 function handleCanvasTap(clientX, clientY) {
@@ -1428,6 +1694,10 @@ function handleCanvasTap(clientX, clientY) {
       config.budWhisper || 'Still blooming—just like everything ahead of us.',
       { duration: WHISPER_DURATION_MS, celebration: false }
     );
+  } else if (id === ID.BUTTERFLY) {
+    // the tapped butterfly darts away then loops back
+    renderer.ripple(cell.x, cell.y);
+    startleButterfly(model.pickButterfly(cell.x, cell.y));
   } else if (id === ID.WRAP || id === ID.STEM) {
     renderer.ripple(cell.x, cell.y);
   }
@@ -1542,6 +1812,13 @@ function bindCanvasEvents() {
       bouquetCanvas.classList.remove('is-interactive-hover');
     }
 
+    if (activePointers.has(e.pointerId)) {
+      activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    }
+    if (pinch) {
+      updatePinch();
+      return;
+    }
     handleDragMove(e, validCell ? cell : null, id);
   });
 
@@ -1575,6 +1852,13 @@ function bindCanvasEvents() {
     if (e.button !== undefined && e.button !== 0 && e.pointerType === 'mouse') {
       return;
     }
+    activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (activePointers.size >= 2) {
+      if (canZoom()) {
+        startPinch();
+      }
+      return;
+    }
     const now = performance.now();
     // any touch stops the auto turn and catches a spinning bouquet
     noteInteraction();
@@ -1591,7 +1875,19 @@ function bindCanvasEvents() {
     };
   });
 
+  const releasePointer = (e) => {
+    activePointers.delete(e.pointerId);
+    if (pinch && activePointers.size < 2) {
+      // stay still until every finger lifts so the turn never jumps after a pinch
+      pinch = null;
+      isPointerDown = false;
+    }
+  };
+
+  bouquetCanvas.addEventListener('wheel', handleWheelZoom, { passive: false });
+
   window.addEventListener('pointerup', (e) => {
+    releasePointer(e);
     endDrag(true);
     if (e.pointerType === 'touch') {
       pointerParallaxActive = false;
@@ -1606,7 +1902,10 @@ function bindCanvasEvents() {
     }
   });
 
-  window.addEventListener('pointercancel', resetPointerDrag);
+  window.addEventListener('pointercancel', (e) => {
+    releasePointer(e);
+    resetPointerDrag();
+  });
 
   bouquetCanvas.addEventListener('click', (e) => {
     if (lastPointerDown) {
@@ -1635,6 +1934,13 @@ function bindCanvasEvents() {
       rotationY += (e.key === 'ArrowLeft' ? -1 : 1) * (Math.PI / 12);
       markTurned();
       renderCurrentFrame();
+    } else if ((e.key === '+' || e.key === '=' || e.key === '-' || e.key === '_') && canZoom()) {
+      // keyboard zoom around the bouquet center
+      e.preventDefault();
+      const factor = e.key === '-' || e.key === '_' ? 1 / 1.2 : 1.2;
+      const [z, x, y] = computeZoomAt(zoomTarget, panTargetX, panTargetY, zoomTarget * factor, 0, 0);
+      noteInteraction();
+      applyZoomImmediate(z, x, y);
     }
   });
 
@@ -1705,14 +2011,14 @@ function bindEvents() {
   if (letterPrevBtn) {
     letterPrevBtn.addEventListener('click', (e) => {
       e.stopPropagation();
-      renderNote(currentNoteIndex - 1, true);
+      turnLetterPage(-1);
     });
   }
 
   if (letterNextBtn) {
     letterNextBtn.addEventListener('click', (e) => {
       e.stopPropagation();
-      renderNote(currentNoteIndex + 1, true);
+      turnLetterPage(1);
     });
   }
 
@@ -1733,8 +2039,37 @@ function bindEvents() {
   }
 
   if (letterModal) {
+    // horizontal swipe on the letter turns pages vertical swipes still scroll it
+    let letterSwipe = null;
+    let lastLetterSwipeAt = 0;
+    letterModal.addEventListener('pointerdown', (e) => {
+      if (e.pointerType === 'mouse') {
+        return;
+      }
+      letterSwipe = { x: e.clientX, y: e.clientY, time: performance.now() };
+    });
+    letterModal.addEventListener('pointerup', (e) => {
+      if (!letterSwipe) {
+        return;
+      }
+      const dx = e.clientX - letterSwipe.x;
+      const dy = e.clientY - letterSwipe.y;
+      const quick = performance.now() - letterSwipe.time < 900;
+      letterSwipe = null;
+      if (quick && Math.abs(dx) > LETTER_SWIPE_PX && Math.abs(dx) > Math.abs(dy) * 1.4) {
+        lastLetterSwipeAt = performance.now();
+        turnLetterPage(dx < 0 ? 1 : -1);
+      }
+    });
+    letterModal.addEventListener('pointercancel', () => {
+      letterSwipe = null;
+    });
+
     letterModal.addEventListener('click', (e) => {
       if (e.target.closest('#letter-close-btn') || e.target.closest('#letter-nav')) {
+        return;
+      }
+      if (performance.now() - lastLetterSwipeAt < 400) {
         return;
       }
       setAllLinesVisible(true);
@@ -1755,10 +2090,9 @@ function bindEvents() {
         (e.key === 'ArrowLeft' || e.key === 'ArrowRight') &&
         !/INPUT|TEXTAREA|SELECT/.test(e.target?.tagName || '')
       ) {
-        const notes = getKeepsakeNotes();
-        if (notes.length > 1) {
+        if (getLetterPages().length > 1) {
           e.preventDefault();
-          renderNote(currentNoteIndex + (e.key === 'ArrowRight' ? 1 : -1), true);
+          turnLetterPage(e.key === 'ArrowRight' ? 1 : -1);
         }
       }
       return;
@@ -1848,9 +2182,22 @@ window.__BOUQUET__ = {
     rotationY,
     rotationX,
     spinVelocity,
+    zoom,
+    panX,
+    panY,
+    butterflies: butterflyPresence,
     autoBlend,
     renderFrameCount,
   }),
+  setZoom: (z, x = 0, y = 0) => {
+    const [cz, cx, cy] = computeZoomAt(1, 0, 0, Number(z) || 1, 0, 0);
+    applyZoomImmediate(cz, x || cx, y || cy);
+    renderCurrentFrame();
+  },
+  setButterflies: (v) => {
+    butterflyPresence = clamp(Number(v) || 0, 0, 1);
+    renderCurrentFrame();
+  },
   setRotation: (y, x = 0) => {
     rotationY = Number(y) || 0;
     rotationX = clamp(Number(x) || 0, -PITCH_LIMIT, PITCH_LIMIT);

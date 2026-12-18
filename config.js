@@ -17,14 +17,26 @@ window.BOUQUET_CONFIG = {
   occasion: "Just Because",
 
   // The tucked-in letter (opens when clicking the envelope or "Open Letter")
+  // Write it as `pages`: each page is a list of paragraphs, and you decide where
+  // every page ends. The greeting and photo sit on page 1, and the closing,
+  // signature and P.S. sit on the last page. "Next" / "Back" buttons (and swipe
+  // on phones) appear automatically once there are 2 or more pages.
   letter: {
     date: "", // Optional date stamp shown beside the occasion (e.g., "December 18, 2026")
     greeting: "Dearest,",
-    paragraphs: [
-      "Real flowers are wonderful, even if they fade after a week. So I wanted to wrap a few pink oriental lilies in violet paper that will stay in bloom for as long as you want to come back and look at them.",
-      "Every petal here was placed slowly, the way I find myself thinking of you in the quiet moments between ordinary days—soft, vivid, and unmistakable from across the room.",
-      "There is no grand occasion behind this, only the quiet certainty that you deserve something made with patience and kept just for you, untouched by time or distance.",
-      "Whenever you need a small reminder that you are cherished, open this ribbon again—the lilies will still be right here waiting."
+    pages: [
+      // Page 1
+      [
+        "Real flowers are wonderful, even if they fade after a week. So I wanted to wrap a few pink oriental lilies in violet paper that will stay in bloom for as long as you want to come back and look at them.",
+        "Every petal here was placed slowly, the way I find myself thinking of you in the quiet moments between ordinary days—soft, vivid, and unmistakable from across the room.",
+        "There is no grand occasion behind this, only the quiet certainty that you deserve something made with patience and kept just for you, untouched by time or distance.",
+        "Whenever you need a small reminder that you are cherished, open this ribbon again—the lilies will still be right here waiting."
+      ],
+      // Page 2: remove the // at the start of the next lines to add it, then keep adding pages the same way
+      // [
+      //   "First paragraph of page 2.",
+      //   "Second paragraph of page 2."
+      // ],
     ],
     closing: "With all my heart,",
     signature: "Yours Always",
@@ -35,22 +47,7 @@ window.BOUQUET_CONFIG = {
     }
   },
 
-  // Optional multi-note keepsake mode: uncomment to add dated notes alongside `letter`
-  // (when `notes` has 2+ items, Previous / Next buttons appear in the letter card):
-  // notes: [
-  //   {
-  //     occasion: "Anniversary",
-  //     date: "December 18, 2026",
-  //     greeting: "My Love,",
-  //     paragraphs: ["..."],
-  //     closing: "Forever yours,",
-  //     signature: "Yours Always",
-  //     postscript: "",
-  //     photo: { src: "./memory.jpg", caption: "Our favorite evening" }
-  //   }
-  // ],
-
-  // 5 short romantic whispers — one for each of the 5 lily blooms/buds
+  // 5 short romantic whispers, shared across the lily blooms
   bloomWhispers: [
     "Pink oriental lilies mean warmth and quiet devotion—just like the way you soften every room you walk into.",
     "This bloom is for every late-night conversation I never wanted to end.",
@@ -59,7 +56,7 @@ window.BOUQUET_CONFIG = {
     "If I could hand you a real bouquet every morning, it would still fall short of how glad I am that you are here."
   ],
 
-  // Whisper shown when tapping one of the 3 closed lily buds
+  // Whisper shown when tapping one of the closed lily buds
   budWhisper: "Still blooming—just like everything ahead of us.",
 
   // Secret bonus message revealed once all 5 lily whispers have been discovered
