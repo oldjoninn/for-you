@@ -1,9 +1,9 @@
 name: Deploy to GitHub Pages
 
+# Branch-based GitHub Pages (Settings -> Pages -> main / /) deploys
+# automatically on every push to `main`. Keep manual workflow_dispatch here
+# in case you later switch Pages source to GitHub Actions.
 on:
-  push:
-    branches:
-      - main
   workflow_dispatch:
 
 permissions:

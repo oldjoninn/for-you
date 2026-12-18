@@ -2,6 +2,8 @@
 
 A small, static web keepsake: an interactive ASCII bouquet of pink oriental lilies wrapped in violet paper, with a wax-sealed envelope tucked into the ribbon that opens into a letter—plus secret whispers on every bloom and an optional music player.
 
+**Live site:** https://oldjoninn.github.io/for-you/
+
 No build step or backend required. Everything you want to personalize lives in [`config.js`](./config.js).
 
 ---
@@ -34,14 +36,11 @@ Open [`config.js`](./config.js) and edit the fields inside `window.BOUQUET_CONFI
 
 ## Automatic Deployment with GitHub Pages
 
-This repository includes [`.github/workflows/deploy.yml`](./.github/workflows/deploy.yml), which deploys the site automatically whenever you push to `main` (or trigger it manually from the **Actions** tab).
+GitHub Pages is already enabled and live at **https://oldjoninn.github.io/for-you/**, publishing directly from the `main` branch (`/`).
 
-### One-Time Repository Setup
+Whenever you edit [`config.js`](./config.js) (even right in the GitHub web editor) and commit to `main`, GitHub Pages rebuilds and updates the live site automatically within ~1 minute (with `.nojekyll` ensuring static files are served as-is).
 
-1. Push this repository to GitHub on the `main` branch.
-2. In your repository on GitHub, go to **Settings → Pages**.
-3. Under **Build and deployment**, set **Source** to **GitHub Actions**.
-4. Wait ~1 minute for the **Deploy to GitHub Pages** workflow to finish; your live URL will appear under **Settings → Pages** and in the workflow run summary.
+A manual [`Deploy to GitHub Pages`](./.github/workflows/deploy.yml) (`workflow_dispatch`) workflow is also included if you ever choose to switch **Settings → Pages → Source** to **GitHub Actions**.
 
 ---
 
