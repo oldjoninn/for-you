@@ -13,20 +13,20 @@ Everything personal lives in [`config.js`](./config.js) at the repository root�
 - **"Tap to bloom" entrance & dynamic caption:** Opens cleanly on pure `#000000` black with a minimal lily crest and *"Tap to bloom"* button so mobile in-app browsers (Messenger, Instagram, iMessage) never miss frame 1. A subtle caption guides the opening (*"Growing something for you…"*) before transitioning to *"Tap a lily · Open the tucked letter"* once the envelope lands.
 - **~8-second blooming sequence (`BLOOM_DURATION`):**
   1. **Growth:** Curved emerald stems and long lance leaves grow upward from the base.
-  2. **Wrap:** Folded purple wrapping paper and the satin ribbon bow draw in around the stems.
-  3. **Staggered unfurling:** Buds swell at the stem tips, then each of the 5 Stargazer lilies unfurls its 6 recurved petals (blush-white margins, veined hot-pink body, crimson freckles) one flower after another.
+  2. **Wrap:** Full 360° folded purple wrapping paper cone and the satin ribbon ring draw around the stems.
+  3. **Staggered unfurling:** Buds swell at the stem tips, then all 7 Stargazer lilies (5 front-facing and 2 back-facing) unfurl their 6 recurved petals (blush-white margins, veined hot-pink body, crimson freckles) one flower after another.
   4. **Stamens:** Arching filaments and glowing orange-gold anthers extend out of each opened throat.
   5. **Envelope:** The cream envelope fades in at the ribbon waist with a gently pulsing crimson wax heart seal.
   6. **Living idle:** Gentle breeze sway, subtle 3D pointer parallax, delicate drifting ASCII stardust, and subtle character shimmer continue smoothly.
-- **Swipe to turn 360°:** Dragging sideways (touch or mouse) turns the bouquet all the way around with flick inertia; vertical drags tilt it up to about 15°, the left/right arrow keys turn it in 15° steps, and after about 4 s idle it slowly turns on its own. Fast drags still rustle the stems with a light breeze. Opening the letter eases it back to the front first. Reduced-motion users keep manual drag but get no inertia or auto-turn.
+- **Swipe to turn 360°:** Dragging sideways (touch or mouse) turns the bouquet all the way around with flick inertia; vertical drags tilt it up to about 15°, the left/right arrow keys turn it in 15° steps, and after about 4 s idle it slowly turns on its own. Fast drags still rustle the stems with a light breeze. Opening the letter eases it back to the front first. Reduced-motion users keep manual drag-to-turn but get no inertia, auto-turn, or idle loop overhead.
 - **Tap-to-ripple whispers & Easter egg:**
-  - Tapping any of the **5 open lilies** triggers a radial character scatter-and-re-form ripple and shows that flower's whisper from `config.js`.
-  - Tapping any of the **3 closed buds** reveals `budWhisper`.
+  - Tapping any of the **7 open lilies** triggers a radial character scatter-and-re-form ripple, shows its mapped whisper from `config.js`, and illuminates a subtle **5-dot discovery progress indicator** above the controls (the 2 back-facing blooms share whispers so all 5 stay discoverable).
+  - Tapping any of the **4 closed buds** reveals `budWhisper`.
   - Discovering **all 5 lily whispers** triggers a celebratory pink/gold/lavender ASCII stardust shower and reveals `allWhispersFound`.
-- **Tucked letter modal:** Clicking the cream envelope (or **Open Letter**) lifts the 3D envelope flap, slides the ivory mini-sheet upward out of the pocket, and opens the dark-velvet letter modal with staggered line-by-line paragraph reveal (plus optional keepsake date, Polaroid photo, and multi-note navigation).
+- **Tucked letter modal & keyboard controls:** Clicking the cream envelope (or **Open Letter**) eases the bouquet to face the front, lifts the 3D envelope flap, slides the ivory mini-sheet upward out of the pocket, and opens the dark obsidian stationery letter modal with staggered line-by-line paragraph reveal (plus optional keepsake date, Polaroid photo with broken-image fallback, and multi-note navigation). Supports `Enter`/`Space` to start from the intro veil, `Tab` focus trapping inside modals, `Esc` to close, and `ArrowLeft`/`ArrowRight` to flip between notes when multiple entries are configured.
 - **Bloom again:** Clicking **Bloom again** replays the full ~8-second blooming choreography from `t = 0`.
 - **Spotify & YouTube music dock:** A collapsible bottom music pill that mounts an embedded Spotify or YouTube player on demand.
-- **Reduced motion & fallback:** Honors `prefers-reduced-motion: reduce` by skipping the intro and rendering the fully bloomed bouquet statically (with all interactions intact), and falls back automatically from WebGL to Canvas2D if WebGL is unavailable (`?renderer=2d`).
+- **Reduced motion & fallback:** Honors `prefers-reduced-motion: reduce` by skipping the intro and rendering the fully bloomed bouquet statically with no idle animation loop overhead (while keeping manual drag-to-turn interactive), and falls back automatically from WebGL to Canvas2D if WebGL is unavailable (`?renderer=2d`).
 
 ---
 
@@ -34,10 +34,10 @@ Everything personal lives in [`config.js`](./config.js) at the repository root�
 
 Built with **Vite** and **Vanilla JavaScript** with **zero runtime dependencies**:
 
-- [`src/bouquetModel.js`](./src/bouquetModel.js) — 3D-projected, Z-buffered botanical bouquet engine rendering stems, leaves, folded purple paper, ribbon, 5 veined Stargazer lilies, 3 buds, and the pulsing wax-sealed envelope + rising mini-sheet into a cell-resolution color + part-ID buffer.
+- [`src/bouquetModel.js`](./src/bouquetModel.js) — 3D-projected, Z-buffered botanical bouquet engine rendering stems, leaves, a full 360° folded purple paper cone, ribbon ring, 7 veined Stargazer lilies (including 2 back-facing blooms), 4 buds, and the pulsing wax-sealed envelope + rising mini-sheet into a cell-resolution color + part-ID buffer.
 - [`src/asciiRenderer.js`](./src/asciiRenderer.js) — Dense ASCII point-cloud renderer converting each cell into crisp tiny colored monospace characters on pure `#000000` black via a single-draw-call WebGL shader (including drifting stardust and celebration shower) with an automatic Canvas2D fallback.
-- [`src/main.js`](./src/main.js) — Connects the intro entrance, animation loop, swipe-to-turn rotation (inertia, auto-turn, ease-to-front), breeze spring, pointer parallax/hover/tap interactions, 5-whisper Easter egg, keepsake letter modal, **Bloom again** control, and Spotify/YouTube music dock.
-- [`vite.config.js`](./vite.config.js) — Keeps root [`config.js`](./config.js) unbundled, serves it live during development, and copies it verbatim into `dist/config.js` on build.
+- [`src/main.js`](./src/main.js) — Connects the intro entrance, battery-smart render loop, swipe-to-turn 360° rotation (inertia, auto-turn, ease-to-front), breeze spring, pointer parallax/hover/tap interactions, 5-whisper Easter egg & progress dots, keepsake letter modal with focus trapping, **Bloom again** control, and Spotify/YouTube music dock.
+- [`vite.config.js`](./vite.config.js) — Keeps root [`config.js`](./config.js) unbundled, serves it live during development, copies it verbatim into `dist/config.js` on build, and synchronizes `<title>`, `description`, Open Graph, and Twitter card meta tags at build time from `config.js`.
 - [`scripts/deploy-gh-pages.mjs`](./scripts/deploy-gh-pages.mjs) — One-command static deployment script building `dist/` and publishing to the `gh-pages` branch.
 
 ---
@@ -57,10 +57,10 @@ Open [`config.js`](./config.js), edit any field inside `window.BOUQUET_CONFIG`, 
    - `date`: Optional date stamp beside the occasion badge (e.g., `"December 18, 2026"`).
    - `greeting`, `paragraphs`, `closing`, `signature`, `postscript`: Letter content with staggered line reveal.
    - `photo`: Optional keepsake photo inside the letter (`{ src: "./photo.jpg", caption: "Our evening" }` — place local image files in `public/`).
-   - `notes`: Optional array of multiple dated note objects. When `notes` has 2+ entries, `← Earlier` / `Later →` switcher buttons appear automatically inside the letter modal.
+   - `notes`: Optional array of multiple dated note objects. When `notes` has 2+ entries, `← Earlier` / `Later →` switcher buttons (plus `ArrowLeft` / `ArrowRight` keys) appear automatically inside the letter modal.
 
 3. **Whispers & Easter Egg (`bloomWhispers`, `budWhisper`, `allWhispersFound`)**
-   - `bloomWhispers`: Array of **5** romantic notes—one for each open Stargazer lily.
+   - `bloomWhispers`: Array of **5** romantic notes—mapped across all open Stargazer lilies.
    - `budWhisper`: Message shown when tapping any closed lily bud.
    - `allWhispersFound`: Celebratory message revealed once she discovers all 5 lily whispers.
 
@@ -70,7 +70,7 @@ Open [`config.js`](./config.js), edit any field inside `window.BOUQUET_CONFIG`, 
    - Paste **any Spotify URL** (track, album, or playlist—e.g. `https://open.spotify.com/track/...`) **or any YouTube URL** (`https://www.youtube.com/watch?v=...`, `https://youtu.be/...`, `https://www.youtube.com/shorts/...`, or `live`/`embed` links) into `url`.
 
 5. **Link Preview Card (`public/og-image.png`)**
-   - Built-in Open Graph and Twitter metadata point to `https://oldjoninn.github.io/for-you/og-image.png` (`1200×630`) so links shared in Messenger, iMessage, Instagram, and X render a dark-velvet lily preview card.
+   - Built-in Open Graph and Twitter metadata point to `https://oldjoninn.github.io/for-you/og-image.png` (`1200×630`) and automatically stay synced with `recipient`, `pageTitle`, and `headerSubtitle` in [`config.js`](./config.js) on every Vite build so shared links always match your personalization.
 
 ---
 

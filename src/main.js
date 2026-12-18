@@ -1,9 +1,12 @@
-import '../bouquet.js';
 import { createBouquetModel, BLOOM_DURATION, ID, LILY_TOTAL } from './bouquetModel.js';
 import { createAsciiRenderer } from './asciiRenderer.js';
 
 const config = window.BOUQUET_CONFIG || {};
 const art = window.BOUQUET_ART || {};
+const DEFAULT_LETTER_FRAME = {
+  top: '.~*~.  ---===( @}-;-  *  -;-{@ )===---  .~*~.',
+  bottom: "'~*~*' ---===(   ~  . * .  ~   )===--- '*~*~'",
+};
 
 const LILY_COUNT = 5;
 const WHISPER_DURATION_MS = 3800;
@@ -55,12 +58,20 @@ const introTitle = document.getElementById('intro-title');
 const introNote = document.getElementById('intro-note');
 const startBloomBtn = document.getElementById('start-bloom-btn');
 
+const bouquetStage = document.querySelector('.bouquet-stage');
+const heroHeader = document.querySelector('.hero-header');
+const bottomBar = document.querySelector('.bottom-bar');
+
 const heroEyebrow = document.getElementById('hero-eyebrow');
 const heroTitle = document.getElementById('hero-title');
 const heroSubtitle = document.getElementById('hero-subtitle');
 
 const bouquetCanvas = document.getElementById('bouquet-canvas');
 const bloomWhisper = document.getElementById('bloom-whisper');
+const whisperProgress = document.getElementById('whisper-progress');
+const whisperDots = whisperProgress
+  ? Array.from(whisperProgress.querySelectorAll('.whisper-dot'))
+  : [];
 const bloomCaption = document.getElementById('bloom-caption');
 const turnHint = document.getElementById('turn-hint');
 const bloomAgainBtn = document.getElementById('bloom-again-btn');
@@ -96,6 +107,7 @@ const musicEmbedSlot = document.getElementById('music-embed-slot');
 let model = null;
 let renderer = null;
 let rafId = null;
+let renderFrameCount = 0;
 let lastFrameTime = performance.now();
 let resizePending = false;
 
@@ -285,7 +297,7 @@ function initCopy() {
     introNote.textContent = config.headerSubtitle;
   }
 
-  const frame = art.letterFrame || {};
+  const frame = art.letterFrame || DEFAULT_LETTER_FRAME;
   if (letterFrameTop && frame.top) {
     letterFrameTop.textContent = frame.top;
   }
@@ -297,8 +309,80 @@ function initCopy() {
 }
 
 // ---------------------------------------------------------------------------
-// 2. Intro Overlay & Dynamic Blooming Caption
+// 2. Intro Overlay, Modal Accessibility & Dynamic Blooming Caption
 // ---------------------------------------------------------------------------
+function setBackgroundInert(inert) {
+  const targets = [
+    bouquetStage,
+    heroHeader,
+    bottomBar,
+    musicDock,
+    bloomWhisper,
+    whisperProgress,
+    bloomCaption,
+    turnHint,
+  ];
+  const value = Boolean(inert);
+  for (let i = 0; i < targets.length; i += 1) {
+    const el = targets[i];
+    if (el && 'inert' in el) {
+      el.inert = value;
+    }
+  }
+}
+
+function getFocusableElements(container) {
+  if (!container) {
+    return [];
+  }
+  return Array.from(
+    container.querySelectorAll(
+      'button:not([disabled]):not([hidden]), a[href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+    )
+  ).filter((el) => !el.closest('[hidden]') && el.getClientRects().length > 0);
+}
+
+function trapFocus(container, event) {
+  if (!container || !event || event.key !== 'Tab') {
+    return;
+  }
+  const focusables = getFocusableElements(container);
+  if (!focusables.length) {
+    event.preventDefault();
+    return;
+  }
+  const first = focusables[0];
+  const last = focusables[focusables.length - 1];
+  const active = document.activeElement;
+  if (event.shiftKey) {
+    if (active === first || !container.contains(active)) {
+      event.preventDefault();
+      last.focus();
+    }
+  } else if (active === last || !container.contains(active)) {
+    event.preventDefault();
+    first.focus();
+  }
+}
+
+function updateWhisperProgress() {
+  if (!whisperProgress) {
+    return;
+  }
+  const count = discoveredLilies.size;
+  const shouldShow = count > 0 && !isOgMode && introDismissed && !isLetterOpen;
+  whisperProgress.classList.toggle('is-visible', shouldShow);
+  whisperProgress.setAttribute('aria-hidden', shouldShow ? 'false' : 'true');
+  const isComplete = count >= LILY_COUNT;
+  for (let i = 0; i < whisperDots.length; i += 1) {
+    const dot = whisperDots[i];
+    const dotIndex = Number(dot.dataset.dot);
+    const found = Number.isFinite(dotIndex) ? discoveredLilies.has(dotIndex) : i < count;
+    dot.classList.toggle('is-found', found);
+    dot.classList.toggle('is-complete', isComplete && found);
+  }
+}
+
 function updateBloomCaption() {
   if (!bloomCaption) {
     return;
@@ -340,9 +424,18 @@ function initIntroOverlay() {
   if (introDismissed) {
     introOverlay.hidden = true;
     introOverlay.classList.add('is-dismissed');
+    setBackgroundInert(false);
   } else {
     introOverlay.hidden = false;
     introOverlay.classList.remove('is-dismissed');
+    setBackgroundInert(true);
+    if (!isOgMode && startBloomBtn && typeof startBloomBtn.focus === 'function') {
+      try {
+        startBloomBtn.focus({ preventScroll: true });
+      } catch {
+        startBloomBtn.focus();
+      }
+    }
   }
 }
 
@@ -374,8 +467,12 @@ function startBloomFromIntro() {
     }
   }
 
+  setBackgroundInert(false);
+  updateWhisperProgress();
   updateBloomCaption();
+  updateTurnHint();
   renderCurrentFrame();
+  startLoop();
 
   if (bouquetCanvas && typeof bouquetCanvas.focus === 'function') {
     try {
@@ -412,7 +509,7 @@ function getModelOpts(cellAspect) {
   };
 }
 
-function renderCurrentFrame() {
+function renderCurrentFrame({ stardustOnly = false } = {}) {
   if (!model || !renderer) {
     return;
   }
@@ -425,8 +522,13 @@ function renderCurrentFrame() {
     return;
   }
   const renderTime = getRenderTime();
-  model.render(sources.colorCtx, sources.idCtx, grid.cols, grid.rows, getModelOpts(grid.cellAspect));
+  if (stardustOnly) {
+    renderer.clearSource();
+  } else {
+    model.render(sources.colorCtx, sources.idCtx, grid.cols, grid.rows, getModelOpts(grid.cellAspect));
+  }
   renderer.draw(renderTime);
+  renderFrameCount += 1;
 }
 
 function setTweenTarget(key, value) {
@@ -509,7 +611,7 @@ function stepTween(key, now) {
 // 3b. swipe to turn rotation inertia auto turn and ease to front
 // ---------------------------------------------------------------------------
 function isRotationLocked() {
-  return isLetterOpen || isAnimating;
+  return isLetterOpen || isAnimating || !introDismissed;
 }
 
 function noteInteraction() {
@@ -526,8 +628,10 @@ function easeRotationToFront(durationMs = FRONT_EASE_MS) {
   spinVelocity = 0;
   noteInteraction();
   if (frontTween) {
-    frontTween.resolve();
+    clearTimeout(frontTween.fallbackTimer);
+    const prevResolve = frontTween.resolve;
     frontTween = null;
+    prevResolve();
   }
   const targetY = Math.round(rotationY / TWO_PI) * TWO_PI;
   const delta = Math.abs(targetY - rotationY) + Math.abs(rotationX);
@@ -540,14 +644,28 @@ function easeRotationToFront(durationMs = FRONT_EASE_MS) {
   // tiny offsets settle quicker than a half turn
   const duration = delta < 0.35 ? durationMs * 0.5 : durationMs;
   return new Promise((resolve) => {
+    const finish = () => {
+      if (!frontTween || frontTween.finish !== finish) {
+        return;
+      }
+      clearTimeout(frontTween.fallbackTimer);
+      rotationY = targetY;
+      rotationX = 0;
+      frontTween = null;
+      resolve();
+    };
+    const fallbackTimer = setTimeout(finish, duration + 180);
     frontTween = {
       fromY: rotationY,
       fromX: rotationX,
       toY: targetY,
       start: performance.now(),
       duration,
+      finish,
       resolve,
+      fallbackTimer,
     };
+    startLoop();
   });
 }
 
@@ -558,9 +676,7 @@ function stepRotation(dt, now) {
     rotationY = frontTween.fromY + (frontTween.toY - frontTween.fromY) * e;
     rotationX = frontTween.fromX * (1 - e);
     if (p >= 1) {
-      const done = frontTween.resolve;
-      frontTween = null;
-      done();
+      frontTween.finish();
     }
     return;
   }
@@ -639,7 +755,43 @@ function markTurned() {
   updateTurnHint();
 }
 
+function shouldRunLoop() {
+  if (!renderer || !model) {
+    return false;
+  }
+  if (document.hidden) {
+    return false;
+  }
+  if (isOgMode) {
+    return false;
+  }
+  if (frontTween || activeTweens.envelopeOpen || activeTweens.letterRise) {
+    return true;
+  }
+  return !prefersReducedMotion() || explicitBloomReplay;
+}
+
+function stopLoop() {
+  if (rafId !== null) {
+    cancelAnimationFrame(rafId);
+    rafId = null;
+  }
+}
+
+function startLoop() {
+  if (!shouldRunLoop() || rafId !== null) {
+    return;
+  }
+  lastFrameTime = performance.now();
+  rafId = requestAnimationFrame(tick);
+}
+
 function tick(now) {
+  rafId = null;
+  if (!shouldRunLoop()) {
+    return;
+  }
+
   const dt = clamp((now - lastFrameTime) / 1000, 0, MAX_FRAME_DT);
   lastFrameTime = now;
 
@@ -697,9 +849,21 @@ function tick(now) {
   stepTween('letterRise', now);
   updateBloomCaption();
   updateTurnHint();
-  renderCurrentFrame();
 
-  rafId = requestAnimationFrame(tick);
+  const tweensActive = Boolean(activeTweens.envelopeOpen || activeTweens.letterRise);
+
+  if (!introDismissed) {
+    renderCurrentFrame({ stardustOnly: true });
+  } else if (isLetterOpen && !isAnimating && !tweensActive && !frontTween) {
+    renderer.draw(getRenderTime());
+    renderFrameCount += 1;
+  } else {
+    renderCurrentFrame();
+  }
+
+  if (shouldRunLoop()) {
+    rafId = requestAnimationFrame(tick);
+  }
 }
 
 function scheduleResize() {
@@ -713,7 +877,7 @@ function scheduleResize() {
       return;
     }
     renderer.resize();
-    renderCurrentFrame();
+    renderCurrentFrame({ stardustOnly: !introDismissed });
   });
 }
 
@@ -732,8 +896,10 @@ function initBouquetStage() {
   lastFrameTime = performance.now();
 
   updateBloomCaption();
-  renderCurrentFrame();
-  rafId = requestAnimationFrame(tick);
+  updateWhisperProgress();
+  updateTurnHint();
+  renderCurrentFrame({ stardustOnly: !introDismissed });
+  startLoop();
 
   window.addEventListener('resize', scheduleResize, { passive: true });
   if (window.visualViewport && typeof window.visualViewport.addEventListener === 'function') {
@@ -810,8 +976,7 @@ function triggerAllWhispersCelebration() {
 
   const grid = renderer.getGrid();
   if (grid && grid.cols && grid.rows) {
-    const opts = getModelOpts(grid.cellAspect);
-    for (let i = 0; i < LILY_COUNT; i += 1) {
+    for (let i = 0; i < LILY_TOTAL; i += 1) {
       const timer = setTimeout(() => {
         if (!renderer || !model) {
           return;
@@ -841,6 +1006,7 @@ function replayBloom() {
   discoveredLilies.clear();
   hasOpenedLetter = false;
   hideBloomWhisper();
+  updateWhisperProgress();
 
   if (!introDismissed) {
     startBloomFromIntro();
@@ -860,7 +1026,9 @@ function replayBloom() {
     bouquetCanvas.classList.remove('is-interactive-hover');
   }
   updateBloomCaption();
+  updateTurnHint();
   renderCurrentFrame();
+  startLoop();
 }
 
 // ---------------------------------------------------------------------------
@@ -948,6 +1116,7 @@ async function openLetter(triggerType) {
   clearCelebrationTimers();
   hideBloomWhisper();
   updateBloomCaption();
+  updateTurnHint();
 
   if (renderer) {
     renderer.setHover(null);
@@ -962,37 +1131,57 @@ async function openLetter(triggerType) {
     letterBackdrop.classList.remove('is-closing');
     letterModal.classList.remove('is-open', 'is-closing');
 
-    // turn back to the front so the envelope faces the viewer before it opens
-    await easeRotationToFront();
+    const reduced = prefersReducedMotion();
+    const envelopeReady = Boolean(model && model.isEnvelopeVisible(bloomTime));
 
-    if (prefersReducedMotion()) {
+    if (reduced || !envelopeReady) {
+      rotationY = Math.round(rotationY / TWO_PI) * TWO_PI;
+      rotationX = 0;
+      spinVelocity = 0;
+      noteInteraction();
       envelopeOpen = 1;
       letterRise = 1;
       renderCurrentFrame();
       letterBackdrop.hidden = false;
+      if (!reduced) {
+        void letterModal.offsetWidth;
+      }
       letterModal.classList.add('is-open');
-      setAllLinesVisible(true);
       isLetterOpen = true;
       isAnimating = false;
+      setBackgroundInert(true);
+      updateWhisperProgress();
+      updateTurnHint();
+      if (reduced) {
+        setAllLinesVisible(true);
+      } else {
+        revealLinesStaggered();
+      }
       if (letterCloseBtn) {
         letterCloseBtn.focus();
       }
       return;
     }
 
-    // 1. Envelope flap lifts open + wax seal breaks
+    // 1. Turn back to the front so the envelope faces the viewer before it opens
+    await easeRotationToFront();
+
+    // 2. Envelope flap lifts open + wax seal breaks
     triggerEnvelopeRipple();
     await animateEnvelopeOpen(1, ENVELOPE_OPEN_MS);
 
-    // 2. Ivory mini-sheet rises clearly out of the envelope slot
+    // 3. Ivory mini-sheet rises clearly out of the envelope slot
     await animateLetterRise(1, LETTER_RISE_MS);
 
-    // 3. Reveal HTML letter modal & stagger paragraphs
+    // 4. Reveal HTML letter modal & stagger paragraphs
     letterBackdrop.hidden = false;
     void letterModal.offsetWidth;
     letterModal.classList.add('is-open');
     isLetterOpen = true;
     isAnimating = false;
+    setBackgroundInert(true);
+    updateWhisperProgress();
+    updateTurnHint();
 
     if (letterCloseBtn) {
       letterCloseBtn.focus();
@@ -1001,6 +1190,9 @@ async function openLetter(triggerType) {
   } catch (err) {
     console.error('Failed to open letter:', err);
     isAnimating = false;
+    setBackgroundInert(isLetterOpen || !introDismissed);
+    updateWhisperProgress();
+    updateTurnHint();
   }
 }
 
@@ -1021,6 +1213,10 @@ async function closeLetter() {
       renderCurrentFrame();
       isLetterOpen = false;
       isAnimating = false;
+      setBackgroundInert(false);
+      updateWhisperProgress();
+      updateTurnHint();
+      noteInteraction();
       restoreTriggerFocus();
       return;
     }
@@ -1035,10 +1231,19 @@ async function closeLetter() {
     letterBackdrop.classList.remove('is-closing');
     letterModal.classList.remove('is-closing');
     isLetterOpen = false;
+    setBackgroundInert(false);
+    updateWhisperProgress();
+    updateTurnHint();
 
-    // 2. Tuck mini-sheet smoothly down, then fold envelope flap closed
-    await animateLetterRise(0, LETTER_TUCK_MS);
-    await animateEnvelopeOpen(0, ENVELOPE_CLOSE_MS);
+    // 2. Tuck mini-sheet smoothly down, then fold envelope flap closed (skip if hidden)
+    if (model && model.isEnvelopeVisible(bloomTime)) {
+      await animateLetterRise(0, LETTER_TUCK_MS);
+      await animateEnvelopeOpen(0, ENVELOPE_CLOSE_MS);
+    } else {
+      letterRise = 0;
+      envelopeOpen = 0;
+      renderCurrentFrame();
+    }
 
     isAnimating = false;
     noteInteraction();
@@ -1047,6 +1252,9 @@ async function closeLetter() {
     console.error('Failed to close letter:', err);
     isLetterOpen = false;
     isAnimating = false;
+    setBackgroundInert(false);
+    updateWhisperProgress();
+    updateTurnHint();
   }
 }
 
@@ -1204,6 +1412,7 @@ function handleCanvasTap(clientX, clientY) {
     renderer.ripple(cell.x, cell.y);
     showBloomWhisper(whisperIndex);
     discoveredLilies.add(whisperIndex);
+    updateWhisperProgress();
     updateBloomCaption();
 
     if (!celebrationTriggered && discoveredLilies.size === LILY_COUNT) {
@@ -1211,7 +1420,7 @@ function handleCanvasTap(clientX, clientY) {
       celebrationTimer = setTimeout(() => {
         celebrationTimer = null;
         triggerAllWhispersCelebration();
-      }, 1800);
+      }, 3400);
     }
   } else if (id === ID.BUD) {
     renderer.ripple(cell.x, cell.y);
@@ -1299,6 +1508,9 @@ function handleDragMove(e, cell, id) {
   }
 
   lastDragMove = { x: e.clientX, y: e.clientY, time: now };
+  if (rafId === null) {
+    renderCurrentFrame();
+  }
 }
 
 function bindCanvasEvents() {
@@ -1504,6 +1716,14 @@ function bindEvents() {
     });
   }
 
+  if (letterPhoto) {
+    letterPhoto.addEventListener('error', () => {
+      if (letterPhotoWrap) {
+        letterPhotoWrap.hidden = true;
+      }
+    });
+  }
+
   if (letterBackdrop) {
     letterBackdrop.addEventListener('click', (e) => {
       if (e.target === letterBackdrop) {
@@ -1522,14 +1742,41 @@ function bindEvents() {
   }
 
   document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' && isLetterOpen) {
-      closeLetter();
+    if (isLetterOpen && letterModal) {
+      if (e.key === 'Escape') {
+        closeLetter();
+        return;
+      }
+      if (e.key === 'Tab') {
+        trapFocus(letterModal, e);
+        return;
+      }
+      if (
+        (e.key === 'ArrowLeft' || e.key === 'ArrowRight') &&
+        !/INPUT|TEXTAREA|SELECT/.test(e.target?.tagName || '')
+      ) {
+        const notes = getKeepsakeNotes();
+        if (notes.length > 1) {
+          e.preventDefault();
+          renderNote(currentNoteIndex + (e.key === 'ArrowRight' ? 1 : -1), true);
+        }
+      }
+      return;
+    }
+
+    if (!introDismissed && introOverlay && !introOverlay.hidden && !isOgMode) {
+      if (e.key === 'Tab') {
+        trapFocus(introOverlay, e);
+      }
     }
   });
 
   document.addEventListener('visibilitychange', () => {
-    if (!document.hidden) {
+    if (document.hidden) {
+      stopLoop();
+    } else {
       lastFrameTime = performance.now();
+      startLoop();
     }
   });
 
@@ -1543,6 +1790,7 @@ function bindEvents() {
             introOverlay.classList.add('is-dismissed');
             introOverlay.hidden = true;
           }
+          setBackgroundInert(isLetterOpen);
         }
         explicitBloomReplay = false;
         bloomTime = BLOOM_DURATION;
@@ -1557,10 +1805,17 @@ function bindEvents() {
         breezeVy = 0;
         spinVelocity = 0;
         autoBlend = 0;
+        updateWhisperProgress();
         updateBloomCaption();
+        updateTurnHint();
         renderCurrentFrame();
+        stopLoop();
       } else {
         lastFrameTime = performance.now();
+        updateWhisperProgress();
+        updateBloomCaption();
+        updateTurnHint();
+        startLoop();
       }
     });
   }
@@ -1594,6 +1849,7 @@ window.__BOUQUET__ = {
     rotationX,
     spinVelocity,
     autoBlend,
+    renderFrameCount,
   }),
   setRotation: (y, x = 0) => {
     rotationY = Number(y) || 0;
@@ -1609,13 +1865,16 @@ window.__BOUQUET__ = {
       introOverlay.classList.add('is-dismissed');
       introOverlay.hidden = true;
     }
+    setBackgroundInert(isLetterOpen);
     const clamped = clamp(Number(t) || 0, 0, BLOOM_DURATION);
     bloomTime = clamped;
     if (bloomTime >= BLOOM_DURATION) {
       explicitBloomReplay = false;
     }
     lastFrameTime = performance.now();
+    updateWhisperProgress();
     updateBloomCaption();
+    updateTurnHint();
     renderCurrentFrame();
   },
   setLetterRise: (v) => {

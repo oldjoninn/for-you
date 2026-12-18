@@ -66,7 +66,7 @@ body {
   align-items: center;
   justify-content: center;
   padding: 24px;
-  background: var(--bg-void);
+  background: radial-gradient(circle at 50% 48%, rgba(0, 0, 0, 0.84) 0%, rgba(0, 0, 0, 0.62) 100%);
   cursor: pointer;
   opacity: 1;
   visibility: visible;
@@ -130,8 +130,8 @@ body {
 
 .intro-bloom-btn {
   appearance: none;
-  border: 1px solid rgba(244, 167, 193, 0.42);
-  background: rgba(16, 10, 20, 0.92);
+  border: 1px solid rgba(244, 167, 193, 0.36);
+  background: linear-gradient(135deg, rgba(244, 167, 193, 0.14) 0%, rgba(214, 152, 118, 0.08) 100%), rgba(12, 10, 12, 0.92);
   color: var(--ink-ivory);
   font-family: var(--font-sans);
   font-size: 0.82rem;
@@ -150,16 +150,35 @@ body {
 
 .intro-bloom-btn:hover {
   transform: translateY(-1px);
-  border-color: rgba(255, 210, 125, 0.6);
-  background: rgba(26, 14, 32, 0.96);
+  border-color: rgba(255, 210, 125, 0.56);
+  background: linear-gradient(135deg, rgba(244, 167, 193, 0.22) 0%, rgba(255, 210, 125, 0.14) 100%), rgba(18, 14, 16, 0.96);
   box-shadow:
     0 14px 34px rgba(0, 0, 0, 0.9),
-    0 0 28px rgba(255, 126, 179, 0.26);
+    0 0 24px rgba(244, 167, 193, 0.18);
 }
 
 .intro-bloom-btn:focus-visible {
-  outline: 2px solid var(--gold-accent);
-  outline-offset: 3px;
+  outline: 1.5px solid rgba(255, 210, 125, 0.52);
+  outline-offset: 4px;
+}
+
+/* Keep stage chrome hidden until "Tap to bloom" dismisses the intro veil */
+body:has(.intro-overlay:not(.is-dismissed)) .hero-header,
+body:has(.intro-overlay:not(.is-dismissed)) .bottom-bar,
+body:has(.intro-overlay:not(.is-dismissed)) .music-dock,
+body:has(.intro-overlay:not(.is-dismissed)) .bloom-caption,
+body:has(.intro-overlay:not(.is-dismissed)) .bloom-whisper,
+body:has(.intro-overlay:not(.is-dismissed)) .whisper-progress,
+body:has(.intro-overlay:not(.is-dismissed)) .turn-hint {
+  opacity: 0 !important;
+  visibility: hidden !important;
+  pointer-events: none !important;
+}
+
+.hero-header,
+.bottom-bar,
+.music-dock {
+  transition: opacity 0.6s ease, visibility 0.6s ease;
 }
 
 /* Clean poster framing when capturing ?og=1 Open Graph card */
@@ -168,8 +187,13 @@ body.is-og-capture .bottom-bar,
 body.is-og-capture .music-dock,
 body.is-og-capture .bloom-caption,
 body.is-og-capture .turn-hint,
-body.is-og-capture .bloom-whisper {
+body.is-og-capture .bloom-whisper,
+body.is-og-capture .whisper-progress {
   display: none !important;
+}
+
+body.is-og-capture .hero-header {
+  top: 10px;
 }
 
 /* ==========================================================================
@@ -351,10 +375,63 @@ body.is-og-capture .bloom-whisper {
 }
 
 .bloom-caption:empty,
-body:has(.bloom-whisper.is-visible) .bloom-caption {
+body:has(.bloom-whisper.is-visible) .bloom-caption,
+body:has(.whisper-progress.is-visible) .bloom-caption {
   opacity: 0;
   visibility: hidden;
   transition: opacity 0.12s ease, transform 0.12s ease, visibility 0.12s ease;
+}
+
+.whisper-progress {
+  position: fixed;
+  left: 50%;
+  bottom: calc(max(16px, env(safe-area-inset-bottom)) + 44px);
+  z-index: 12;
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  padding: 2px 6px;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transform: translate(-50%, 5px);
+  transition: opacity 0.25s ease, transform 0.25s ease, visibility 0.25s ease;
+}
+
+.whisper-progress.is-visible {
+  opacity: 1;
+  visibility: visible;
+  transform: translate(-50%, 0);
+}
+
+.whisper-dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 241, 230, 0.26);
+  background: transparent;
+  transition:
+    background-color 0.25s ease,
+    border-color 0.25s ease,
+    transform 0.25s ease,
+    box-shadow 0.25s ease;
+}
+
+.whisper-dot.is-found {
+  border-color: rgba(244, 167, 193, 0.85);
+  background: #f4a7c1;
+  transform: scale(1.16);
+  box-shadow: 0 0 8px rgba(244, 167, 193, 0.35);
+}
+
+.whisper-dot.is-complete {
+  border-color: rgba(255, 210, 125, 0.92);
+  background: #ffd27d;
+  box-shadow: 0 0 10px rgba(255, 210, 125, 0.45);
+}
+
+body:has(.whisper-progress.is-visible) .bloom-whisper {
+  bottom: calc(max(16px, env(safe-area-inset-bottom)) + 64px);
 }
 
 /* ==========================================================================
@@ -382,6 +459,10 @@ body:has(.bloom-whisper.is-visible) .bloom-caption {
   opacity: 0;
   visibility: hidden;
   transition: opacity 0.6s ease, transform 0.6s ease, visibility 0.6s ease;
+}
+
+body:has(.whisper-progress.is-visible) .turn-hint {
+  bottom: calc(max(16px, env(safe-area-inset-bottom)) + 62px);
 }
 
 .turn-hint::before,
@@ -476,7 +557,7 @@ body:has(.bloom-whisper.is-visible) .turn-hint {
 .control-pill:hover {
   transform: translateY(-1px);
   border-color: rgba(244, 167, 193, 0.44);
-  background: rgba(18, 11, 22, 0.92);
+  background: rgba(18, 14, 16, 0.92);
   color: var(--ink-ivory);
   box-shadow:
     0 12px 28px rgba(0, 0, 0, 0.82),
@@ -505,25 +586,25 @@ body:has(.bloom-whisper.is-visible) .turn-hint {
 }
 
 .control-pill-accent {
-  border-color: rgba(244, 167, 193, 0.34);
+  border-color: rgba(244, 167, 193, 0.36);
   background:
-    linear-gradient(135deg, rgba(145, 76, 206, 0.22) 0%, rgba(227, 28, 121, 0.22) 100%),
-    rgba(10, 8, 12, 0.88);
+    linear-gradient(135deg, rgba(244, 167, 193, 0.16) 0%, rgba(214, 152, 118, 0.12) 100%),
+    rgba(12, 10, 12, 0.9);
   color: var(--ink-ivory);
   letter-spacing: 0.06em;
   box-shadow:
-    0 8px 24px rgba(0, 0, 0, 0.76),
+    0 8px 24px rgba(0, 0, 0, 0.78),
     inset 0 1px 0 rgba(255, 241, 230, 0.1);
 }
 
 .control-pill-accent:hover {
-  border-color: rgba(255, 210, 125, 0.54);
+  border-color: rgba(255, 210, 125, 0.56);
   background:
-    linear-gradient(135deg, rgba(155, 92, 216, 0.32) 0%, rgba(235, 48, 134, 0.32) 100%),
-    rgba(14, 9, 18, 0.92);
+    linear-gradient(135deg, rgba(244, 167, 193, 0.24) 0%, rgba(255, 210, 125, 0.16) 100%),
+    rgba(18, 14, 16, 0.94);
   box-shadow:
-    0 12px 28px rgba(0, 0, 0, 0.85),
-    0 0 20px rgba(255, 126, 179, 0.24);
+    0 12px 28px rgba(0, 0, 0, 0.86),
+    0 0 22px rgba(244, 167, 193, 0.18);
 }
 
 /* ==========================================================================
@@ -576,7 +657,7 @@ body:has(.bloom-whisper.is-visible) .turn-hint {
 .music-toggle-btn:hover {
   transform: translateY(-1px);
   border-color: rgba(255, 210, 125, 0.45);
-  background: rgba(16, 11, 20, 0.94);
+  background: rgba(18, 14, 16, 0.94);
   box-shadow:
     0 12px 30px rgba(0, 0, 0, 0.85),
     0 0 14px rgba(244, 167, 193, 0.16);
@@ -611,7 +692,7 @@ body:has(.bloom-whisper.is-visible) .turn-hint {
   -webkit-backdrop-filter: blur(14px);
   box-shadow:
     0 20px 52px rgba(0, 0, 0, 0.9),
-    0 0 24px rgba(155, 111, 224, 0.1);
+    0 0 24px rgba(244, 167, 193, 0.08);
 }
 
 .music-panel[hidden] {
@@ -632,7 +713,7 @@ body:has(.bloom-whisper.is-visible) .turn-hint {
 }
 
 /* ==========================================================================
-   Romantic Dark-Velvet & Rose-Gold ASCII-Bordered Letter Modal
+   Romantic Obsidian & Champagne-Rose Stationery Letter Modal
    ========================================================================== */
 .letter-backdrop {
   position: fixed;
@@ -659,6 +740,7 @@ body:has(.bloom-whisper.is-visible) .turn-hint {
 
 .letter-modal {
   position: relative;
+  isolation: isolate;
   width: min(100%, 580px);
   max-height: min(92dvh, 750px);
   overflow-y: auto;
@@ -667,13 +749,13 @@ body:has(.bloom-whisper.is-visible) .turn-hint {
   padding: clamp(16px, 2.4dvh, 26px) clamp(18px, 3.8vw, 34px);
   border-radius: 20px;
   background:
-    radial-gradient(circle at 50% 0%, rgba(155, 111, 224, 0.14) 0%, transparent 56%),
-    linear-gradient(175deg, rgba(26, 14, 32, 0.96) 0%, rgba(14, 7, 18, 0.98) 100%);
-  border: 1px solid rgba(244, 167, 193, 0.28);
+    radial-gradient(circle at 50% 0%, rgba(244, 167, 193, 0.08) 0%, transparent 56%),
+    linear-gradient(175deg, rgba(20, 15, 18, 0.96) 0%, rgba(10, 8, 10, 0.98) 100%);
+  border: 1px solid rgba(255, 241, 230, 0.16);
   box-shadow:
     0 32px 90px rgba(0, 0, 0, 0.92),
-    0 0 44px rgba(244, 167, 193, 0.11),
-    inset 0 1px 0 rgba(255, 241, 230, 0.08);
+    0 0 40px rgba(244, 167, 193, 0.08),
+    inset 0 1px 0 rgba(255, 241, 230, 0.09);
   color: var(--ink-ivory);
   transform-origin: center top;
   opacity: 0;
@@ -968,8 +1050,32 @@ body:has(.bloom-whisper.is-visible) .turn-hint {
     font-size: 0.8rem;
   }
 
+  .whisper-progress {
+    bottom: calc(max(12px, env(safe-area-inset-bottom)) + 86px);
+  }
+
+  body:has(.whisper-progress.is-visible) .bloom-whisper {
+    bottom: calc(max(12px, env(safe-area-inset-bottom)) + 108px);
+  }
+
+  body:has(.whisper-progress.is-visible) .turn-hint {
+    bottom: calc(max(12px, env(safe-area-inset-bottom)) + 106px);
+  }
+
   body:has(#music-dock[hidden]) .turn-hint {
     bottom: calc(max(14px, env(safe-area-inset-bottom)) + 74px);
+  }
+
+  body:has(#music-dock[hidden]) .whisper-progress {
+    bottom: calc(max(14px, env(safe-area-inset-bottom)) + 42px);
+  }
+
+  body:has(#music-dock[hidden]):has(.whisper-progress.is-visible) .bloom-whisper {
+    bottom: calc(max(14px, env(safe-area-inset-bottom)) + 66px);
+  }
+
+  body:has(#music-dock[hidden]):has(.whisper-progress.is-visible) .turn-hint {
+    bottom: calc(max(14px, env(safe-area-inset-bottom)) + 64px);
   }
 
   .bottom-bar {
@@ -1035,12 +1141,17 @@ body:has(.bloom-whisper.is-visible) .turn-hint {
 
   .intro-overlay,
   .intro-bloom-btn,
+  .hero-header,
   .letter-line,
   .bloom-whisper,
   .bloom-caption,
+  .whisper-progress,
+  .whisper-dot,
   .turn-hint,
   .control-pill,
   .control-icon,
+  .bottom-bar,
+  .music-dock,
   .music-toggle-btn,
   .letter-close-btn,
   .letter-nav-btn,
@@ -1059,4 +1170,22 @@ body:has(.bloom-whisper.is-visible) .turn-hint {
     opacity: 1;
     transform: none;
   }
+}
+
+/* Subtle linen stationery texture on opened letter modal */
+.letter-modal::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  z-index: 0;
+  opacity: 0.035;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.82' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  background-repeat: repeat;
+}
+
+.letter-modal > * {
+  position: relative;
+  z-index: 1;
 }

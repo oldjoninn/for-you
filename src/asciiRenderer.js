@@ -38,7 +38,7 @@ export const ASCII_CONFIG = {
 };
 
 const GLYPH_COUNT = DENSITY_RAMP.length; // 16
-const MAX_RIPPLES = 4;
+const MAX_RIPPLES = 8;
 
 const VERT_SRC = `
 attribute vec2 aPos;
@@ -64,11 +64,12 @@ uniform vec2 uGrid;        // (cols, rows)
 uniform vec2 uAtlasTile;   // (tileW, tileH) in atlas texels
 uniform float uCellAspect; // cellW / cellH
 uniform float uTime;
+uniform float uDustScroll; // monotonically integrated upward row offset
 uniform float uReducedMotion;
 uniform float uHasRipples; // 0.0 when no ripple active (skips loop completely)
 uniform float uCelebrate;  // 0.0..1.0 celebration shower boost when all 5 whispers are found
 uniform vec3 uHover;       // (cellX, cellY, strength 0..1)
-uniform vec4 uRipples[4];  // (cellX, cellY, ageSec, durationSec)
+uniform vec4 uRipples[8];  // (cellX, cellY, ageSec, durationSec)
 
 float hash12(vec2 p) {
   vec3 p3 = fract(vec3(p.xyx) * 0.1031);
@@ -91,13 +92,12 @@ float sampleGlyph1Tap(float glyphIdx, vec2 localUv) {
   return texture2D(uGlyphTex, uv).a;
 }
 
-vec3 evalStardust(vec2 cell, vec2 localUv, float gridScale) {
+vec3 evalStardust(vec2 cell, vec2 localUv) {
   if (uReducedMotion > 0.5 || uTime <= 0.01) {
     return vec3(0.0);
   }
 
-  float rowSpeed = (3.4 + 2.4 * uCelebrate) * gridScale;
-  float scrollY = floor(cell.y + uTime * rowSpeed);
+  float scrollY = floor(cell.y + uDustScroll);
   vec2 laneCell = vec2(cell.x, scrollY);
   float rnd = hash12(laneCell + vec2(11.3, 47.9));
   float threshold = mix(0.9955, 0.968, clamp(uCelebrate, 0.0, 1.0));
@@ -160,7 +160,7 @@ void main() {
   //    (completely bypassed when idle for maximum frame throughput).
   if (uHasRipples > 0.5) {
     vec2 cellOffset = vec2(0.0);
-    for (int i = 0; i < 4; i++) {
+    for (int i = 0; i < 8; i++) {
       vec4 rip = uRipples[i];
       float dur = rip.w;
       if (dur > 0.0) {
@@ -201,7 +201,7 @@ void main() {
     src = texture2D(uColorTex, (srcCell + 0.5) / uGrid);
   }
   if (src.a < 0.04) {
-    gl_FragColor = vec4(evalStardust(cell, localUv, gridScale), 1.0);
+    gl_FragColor = vec4(evalStardust(cell, localUv), 1.0);
     return;
   }
 
@@ -480,6 +480,7 @@ export function createAsciiRenderer(canvasEl, options = {}) {
 
   let celebrateStartSec = -100;
   let celebrateDurationSec = 0;
+  let dustScroll = 0;
 
   const hover = {
     x: 0,
@@ -535,6 +536,7 @@ export function createAsciiRenderer(canvasEl, options = {}) {
       uAtlasTile: gl.getUniformLocation(program, 'uAtlasTile'),
       uCellAspect: gl.getUniformLocation(program, 'uCellAspect'),
       uTime: gl.getUniformLocation(program, 'uTime'),
+      uDustScroll: gl.getUniformLocation(program, 'uDustScroll'),
       uReducedMotion: gl.getUniformLocation(program, 'uReducedMotion'),
       uHasRipples: gl.getUniformLocation(program, 'uHasRipples'),
       uCelebrate: gl.getUniformLocation(program, 'uCelebrate'),
@@ -712,7 +714,7 @@ export function createAsciiRenderer(canvasEl, options = {}) {
     return { cols, rows, cellAspect };
   }
 
-  function updateInteractiveState(wallNow) {
+  function updateInteractiveState(wallNow, reduced = false, timeSeconds = 0) {
     const dt = Math.min(0.1, Math.max(0, wallNow - hover.lastTickSec));
     hover.lastTickSec = wallNow;
     const target = hover.active ? 1 : 0;
@@ -720,6 +722,12 @@ export function createAsciiRenderer(canvasEl, options = {}) {
     hover.strength += (target - hover.strength) * Math.min(1, dt * rate);
     if (Math.abs(hover.strength - target) < 0.002) {
       hover.strength = target;
+    }
+
+    if (!reduced && Math.abs(timeSeconds) > 0.0001) {
+      const cel = getCelebrateLevel(wallNow, reduced);
+      const gridScale = Math.max(rows, 54) * 0.01;
+      dustScroll += dt * (3.4 + 2.4 * cel) * gridScale;
     }
   }
 
@@ -795,6 +803,7 @@ export function createAsciiRenderer(canvasEl, options = {}) {
     gl.uniform2f(uniforms.uAtlasTile, atlasTileW, atlasTileH);
     gl.uniform1f(uniforms.uCellAspect, cellAspect);
     gl.uniform1f(uniforms.uTime, reduced ? 0 : timeSeconds);
+    gl.uniform1f(uniforms.uDustScroll, dustScroll);
     gl.uniform1f(uniforms.uReducedMotion, reduced ? 1 : 0);
     gl.uniform1f(uniforms.uHasRipples, hasActiveRipple ? 1 : 0);
     gl.uniform1f(uniforms.uCelebrate, celebrateLevel);
@@ -848,15 +857,13 @@ export function createAsciiRenderer(canvasEl, options = {}) {
     const reducedF = reduced ? 1 : 0;
     const motionScale = reduced ? 0.14 : 1.0;
 
-    const dustRowSpeed = (3.4 + 2.4 * celebrateLevel) * gridScale;
-    const dustScrollOffset = activeMotion ? t * dustRowSpeed : 0;
     const dustThreshold = 0.9955 + (0.968 - 0.9955) * celebrateLevel;
 
     let lastColorKey = -1;
 
     for (let cy = 0; cy < rows; cy++) {
       const drawY = (cy + 0.52) * physCellH;
-      const scrollY = Math.floor(cy + dustScrollOffset);
+      const scrollY = Math.floor(cy + dustScroll);
       for (let cx = 0; cx < cols; cx++) {
         let offX = 0;
         let offY = 0;
@@ -1018,13 +1025,14 @@ export function createAsciiRenderer(canvasEl, options = {}) {
     if (disposed) return;
     const wallNow = nowSeconds();
     const reduced = Boolean(isReducedMotion());
-    updateInteractiveState(wallNow);
+    const t = Number(timeSeconds) || 0;
+    updateInteractiveState(wallNow, reduced, t);
     updateFps(wallNow);
 
     if (gl && !contextLost) {
-      drawWebGL(Number(timeSeconds) || 0, wallNow, reduced);
+      drawWebGL(t, wallNow, reduced);
     } else if (ctx2d) {
-      drawCanvas2D(Number(timeSeconds) || 0, wallNow, reduced);
+      drawCanvas2D(t, wallNow, reduced);
     }
   }
 
@@ -1168,8 +1176,14 @@ export function createAsciiRenderer(canvasEl, options = {}) {
     return { colorCtx, idCtx };
   }
 
+  function clearSource() {
+    colorCtx.clearRect(0, 0, colorCanvas.width, colorCanvas.height);
+    idCtx.clearRect(0, 0, idCanvas.width, idCanvas.height);
+  }
+
   function getDebugInfo() {
-    return { mode, cols, rows, fps };
+    const celebrateLevel = getCelebrateLevel(nowSeconds(), Boolean(isReducedMotion()));
+    return { mode, cols, rows, fps, dustScroll, celebrateLevel };
   }
 
   function dispose() {
@@ -1208,6 +1222,7 @@ export function createAsciiRenderer(canvasEl, options = {}) {
     resize,
     getGrid,
     getSourceContexts,
+    clearSource,
     draw,
     ripple,
     celebrate,
