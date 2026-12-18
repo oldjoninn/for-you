@@ -14,6 +14,7 @@ export const ID = {
   BUD: 8,
   STEM: 9,
   WRAP: 10,
+  BUTTERFLY: 11,
   ENVELOPE: 12,
 };
 
@@ -46,6 +47,12 @@ const MAT_BUD = 5;
 const MAT_ENV_BODY = 6;
 const MAT_ENV_FLAP = 7;
 const MAT_ENV_LETTER = 8;
+const MAT_BUTTERFLY = 9;
+
+// zoom limits shared with main so the model never renders past them
+export const ZOOM_MIN = 0.6;
+export const ZOOM_MAX = 3;
+export const BUTTERFLY_COUNT = 5;
 
 // ----------------------------------------------------------------------------
 //  Math & Deterministic Botanical Noise Utilities
@@ -314,6 +321,107 @@ const LEAVES = [
   { bx: 0.10, by: 0.32, bz: -0.20, dx: 0.44, dy: 0.60, dz: -0.66, len: 0.34, wid: 0.054, droop: 0.15, twist: 0.18, start: 1.24, phase: 1.3 },
 ];
 
+// filler sprigs baby's breath pink waxflower and purple statice tucked all around the dome
+// type 0 breath 1 waxflower 2 statice
+const FILLER_SPECS = [
+  // front gaps between the lilies
+  { type: 0, x: -0.20, y: 0.30, z: 0.16, start: 2.0 },
+  { type: 2, x: 0.21, y: 0.28, z: 0.17, start: 2.1 },
+  { type: 1, x: 0.00, y: 0.22, z: 0.20, start: 2.2 },
+  { type: 0, x: -0.13, y: 0.84, z: 0.02, start: 2.3 },
+  { type: 1, x: 0.15, y: 0.86, z: 0.00, start: 2.25 },
+  { type: 2, x: -0.40, y: 0.62, z: -0.02, start: 2.35 },
+  { type: 0, x: 0.42, y: 0.64, z: -0.04, start: 2.4 },
+  // sides
+  { type: 1, x: -0.62, y: 0.20, z: -0.06, start: 2.15 },
+  { type: 0, x: 0.63, y: 0.22, z: -0.04, start: 2.2 },
+  { type: 2, x: -0.56, y: 0.42, z: -0.20, start: 2.3 },
+  { type: 1, x: 0.58, y: 0.45, z: -0.18, start: 2.35 },
+  // back
+  { type: 0, x: -0.40, y: 0.30, z: -0.40, start: 2.1 },
+  { type: 2, x: 0.42, y: 0.42, z: -0.38, start: 2.2 },
+  { type: 1, x: 0.00, y: 0.56, z: -0.46, start: 2.3 },
+  { type: 0, x: 0.06, y: 0.20, z: -0.50, start: 2.25 },
+  { type: 2, x: -0.18, y: 0.72, z: -0.30, start: 2.4 },
+  { type: 0, x: 0.26, y: 0.72, z: -0.28, start: 2.45 },
+  // extra fill low around the rim and up through the crown
+  { type: 2, x: -0.34, y: 0.08, z: 0.10, start: 2.15 },
+  { type: 0, x: 0.36, y: 0.10, z: 0.08, start: 2.2 },
+  { type: 1, x: -0.30, y: 0.12, z: -0.36, start: 2.3 },
+  { type: 2, x: 0.30, y: 0.16, z: -0.40, start: 2.35 },
+  { type: 0, x: -0.62, y: 0.40, z: 0.10, start: 2.4 },
+  { type: 2, x: 0.62, y: 0.38, z: 0.10, start: 2.45 },
+  { type: 1, x: -0.26, y: 0.95, z: -0.16, start: 2.5 },
+  { type: 2, x: 0.30, y: 0.96, z: -0.14, start: 2.5 },
+];
+
+// per type floret look radius cluster spread floret count base and highlight colors
+const FILLER_LOOK = [
+  { count: 30, spread: 0.130, r: 0.0150, sub: 5, rgb: [236, 232, 246], hi: [255, 255, 255] },
+  { count: 16, spread: 0.105, r: 0.0240, sub: 4, rgb: [255, 128, 182], hi: [255, 214, 232] },
+  { count: 18, spread: 0.100, r: 0.0250, sub: 4, rgb: [150, 92, 232], hi: [222, 196, 255] },
+];
+
+function hash1(n) {
+  const x = Math.sin(n * 127.1 + 311.7) * 43758.5453;
+  return x - Math.floor(x);
+}
+
+// precomputed floret offsets so every frame draws the same sprig shapes
+const FILLERS = FILLER_SPECS.map((f, k) => {
+  const look = FILLER_LOOK[f.type];
+  const len = Math.hypot(f.x, f.y + 0.45, f.z - 0.04) || 1;
+  const dx = f.x / len, dy = (f.y + 0.45) / len, dz = (f.z - 0.04) / len;
+  const subs = [];
+  for (let s = 0; s < look.sub; s++) {
+    const a = hash1(k * 31 + s * 7) * TWO_PI;
+    const b = hash1(k * 17 + s * 13) * 2 - 1;
+    const rr = look.spread * (0.55 + 0.45 * hash1(k * 5 + s * 3));
+    let ox = Math.cos(a) * Math.sqrt(1 - b * b) * rr;
+    let oy = b * rr;
+    let oz = Math.sin(a) * Math.sqrt(1 - b * b) * rr;
+    const along = ox * dx + oy * dy + oz * dz;
+    if (along < 0) {
+      ox -= 1.4 * along * dx; oy -= 1.4 * along * dy; oz -= 1.4 * along * dz;
+    }
+    subs.push({ x: ox + dx * 0.02, y: oy + dy * 0.02, z: oz + dz * 0.02 });
+  }
+  const florets = [];
+  for (let i = 0; i < look.count; i++) {
+    const sub = subs[i % subs.length];
+    const a = hash1(k * 97 + i * 11) * TWO_PI;
+    const b = hash1(k * 53 + i * 19) * 2 - 1;
+    const rr = look.spread * 0.42 * Math.cbrt(hash1(k * 71 + i * 23));
+    florets.push({
+      x: sub.x + Math.cos(a) * Math.sqrt(1 - b * b) * rr,
+      y: sub.y + b * rr * 0.8,
+      z: sub.z + Math.sin(a) * Math.sqrt(1 - b * b) * rr,
+      s: 0.75 + 0.5 * hash1(k * 41 + i * 29),
+    });
+  }
+  return { ...f, look, subs, florets, phase: k * 0.83 + 0.4, baseX: (hash1(k * 3) - 0.5) * 0.06 };
+});
+
+// heart winged butterflies on slow looping orbits hue 0 pink 1 purple
+const BUTTERFLIES = [
+  { orbitR: 0.76, y0: 0.62, speed: 0.34, dir: 1, phase: 0.3, hue: 0.0, size: 0.115, flap: 2.6 },
+  { orbitR: 0.70, y0: 0.18, speed: 0.27, dir: -1, phase: 2.1, hue: 1.0, size: 0.105, flap: 2.9 },
+  { orbitR: 0.80, y0: 0.88, speed: 0.22, dir: 1, phase: 3.9, hue: 0.55, size: 0.100, flap: 3.2 },
+  { orbitR: 0.74, y0: 0.40, speed: 0.30, dir: -1, phase: 5.0, hue: 0.15, size: 0.110, flap: 2.7 },
+  { orbitR: 0.78, y0: -0.05, speed: 0.25, dir: 1, phase: 1.2, hue: 0.85, size: 0.098, flap: 3.0 },
+];
+
+// half heart outline from the top cleft round the lobe to the bottom point
+const HEART_N = 12;
+const HEART_X = new Float32Array(HEART_N + 1);
+const HEART_Y = new Float32Array(HEART_N + 1);
+for (let j = 0; j <= HEART_N; j++) {
+  const t = (j / HEART_N) * PI;
+  const st = Math.sin(t);
+  HEART_X[j] = (st * st * st);
+  HEART_Y[j] = (13 * Math.cos(t) - 5 * Math.cos(2 * t) - 2 * Math.cos(3 * t) - Math.cos(4 * t)) / 16 + 0.37;
+}
+
 // Tucked Cream Envelope placement & dimensions (prominent, crisp, front-most Z!)
 const ENVELOPE = {
   cx: 0.00,
@@ -377,6 +485,7 @@ export function createBouquetModel(/* opts = {} */) {
   let mEnvPy = 0;
   let mEnvInvRx = 1;
   let mEnvInvRy = 1;
+  let mButterHue = 0;
 
   const basis = { rx: 1, ry: 0, rz: 0, ux: 0, uy: 1, uz: 0, fx: 0, fy: 0, fz: 1 };
   const proj = {
@@ -411,7 +520,11 @@ export function createBouquetModel(/* opts = {} */) {
     const physW = cols * cellAspect;
     const scaleByH = (rows * 0.76) / WORLD_HEIGHT;
     const scaleByW = (physW * 0.90) / WORLD_WIDTH;
-    const scale = scaleByH < scaleByW ? scaleByH : scaleByW;
+    // zoom multiplies the fitted scale and pan shifts the center as a fraction of the screen
+    const zoom = (opts && Number.isFinite(opts.zoom)) ? clamp(opts.zoom, ZOOM_MIN, ZOOM_MAX) : 1;
+    const panX = (opts && Number.isFinite(opts.panX)) ? clamp(opts.panX, -1, 1) : 0;
+    const panY = (opts && Number.isFinite(opts.panY)) ? clamp(opts.panY, -1, 1) : 0;
+    const scale = (scaleByH < scaleByW ? scaleByH : scaleByW) * zoom;
 
     // unbounded drag yaw plus the small pointer parallax on top
     const rotationY = (opts && Number.isFinite(opts.rotationY)) ? opts.rotationY : 0;
@@ -424,8 +537,8 @@ export function createBouquetModel(/* opts = {} */) {
     proj.cellAspect = cellAspect;
     proj.invAspect = 1 / cellAspect;
     proj.scale = scale;
-    proj.centerX = cols * 0.5;
-    proj.centerY = rows * 0.488;
+    proj.centerX = cols * (0.5 + panX);
+    proj.centerY = rows * (0.488 + panY);
     proj.cosY = Math.cos(yaw);
     proj.sinY = Math.sin(yaw);
     proj.cosP = Math.cos(pitch);
@@ -943,6 +1056,21 @@ export function createBouquetModel(/* opts = {} */) {
               }
               const sh = clamp((0.92 + 0.12 * lit) * mEnvFade, 0.20, 1.12);
               r *= sh; g *= sh; bb *= sh;
+            } else if (matType === MAT_BUTTERFLY) {
+              // heart wing deep violet or rose toward the body glowing pink rim at the edge
+              const rim = clamp((u - 0.80) * 6.0, 0, 1);
+              const spot = Math.exp(-((u - 0.55) * (u - 0.55) + (v - 0.38) * (v - 0.38)) * 60);
+              const inR = mix(214, 118, mButterHue), inG = mix(40, 44, mButterHue), inB = mix(132, 210, mButterHue);
+              const outR = mix(255, 196, mButterHue), outG = mix(128, 120, mButterHue), outB = mix(196, 255, mButterHue);
+              const k = clamp(u * 1.1, 0, 1);
+              r = mix(inR, outR, k);
+              g = mix(inG, outG, k);
+              bb = mix(inB, outB, k);
+              r += (255 - r) * (rim * 0.55 + spot * 0.45);
+              g += (226 - g) * (rim * 0.40 + spot * 0.45);
+              bb += (246 - bb) * (rim * 0.55 + spot * 0.45);
+              const sh = clamp(0.55 + lit * 0.55 + spec * 0.3, 0.45, 1.25);
+              r *= sh; g *= sh; bb *= sh;
             } else if (matType === MAT_ENV_LETTER) {
               // ============================================================
               //  RISING IVORY LETTER CARD WITH ROSE HANDWRITTEN LINES
@@ -997,13 +1125,12 @@ export function createBouquetModel(/* opts = {} */) {
     const rxPhys = Math.max(0.65, rxW * s);
     const ryPhys = Math.max(0.65, ryW * s);
     const maxPhys = rxPhys > ryPhys ? rxPhys : ryPhys;
-    const padX = Math.ceil(maxPhys * proj.invAspect) + 1;
-    const padY = Math.ceil(maxPhys) + 1;
-
-    const ix0 = Math.max(0, Math.floor(p.x - padX));
-    const ix1 = Math.min(bufCols - 1, Math.ceil(p.x + padX));
-    const iy0 = Math.max(0, Math.floor(p.y - padY));
-    const iy1 = Math.min(bufRows - 1, Math.ceil(p.y + padY));
+    // exact cell bounds of the ellipse so tiny florets touch only a few cells
+    const padX = maxPhys * proj.invAspect;
+    const ix0 = Math.max(0, Math.floor(p.x - 0.5 - padX));
+    const ix1 = Math.min(bufCols - 1, Math.ceil(p.x - 0.5 + padX));
+    const iy0 = Math.max(0, Math.floor(p.y - 0.5 - maxPhys));
+    const iy1 = Math.min(bufRows - 1, Math.ceil(p.y - 0.5 + maxPhys));
 
     const ca = Math.cos(rot2d), sa = Math.sin(rot2d);
     const invRx = 1 / rxPhys;
@@ -1499,6 +1626,209 @@ export function createBouquetModel(/* opts = {} */) {
   }
 
   // --------------------------------------------------------------------------
+  //  2b. filler flowers baby's breath waxflower and statice
+  // --------------------------------------------------------------------------
+
+  const fTip = { x: 0, y: 0, z: 0 };
+
+  function renderFillers(t) {
+    for (let k = 0; k < FILLERS.length; k++) {
+      const f = FILLERS[k];
+      const stemProg = easeOutCubic(clamp((t - 0.55 - k * 0.03) / 1.9, 0, 1));
+      if (stemProg <= 0.02) continue;
+      const sw = evalSway(f.y, f.phase, 1.0);
+      const tx = f.x + sw.dx, ty = f.y + sw.dy, tz = f.z + sw.dz;
+
+      // thin stem rising inside the cone then bending out to the cluster
+      const bx = f.baseX, by = -0.74, bz = 0.03;
+      const cx = f.x * 0.25, cy = 0.08 + f.y * 0.35, cz = f.z * 0.2;
+      drawTube3D(
+        (u, out) => {
+          const iu = 1 - u;
+          const x = iu * iu * bx + 2 * iu * u * cx + u * u * f.x;
+          const y = iu * iu * by + 2 * iu * u * cy + u * u * f.y;
+          const z = iu * iu * bz + 2 * iu * u * cz + u * u * f.z;
+          const s2 = evalSway(y, f.phase, 1);
+          out.x = x + s2.dx;
+          out.y = y + s2.dy;
+          out.z = z + s2.dz;
+        },
+        stemProg, 8, 0.0075, 0.0055, ID.STEM,
+        20, 86, 44, 70, 196, 112
+      );
+
+      const pop = easeOutBack(clamp((t - f.start - k * 0.02) / 1.1, 0, 1));
+      if (pop <= 0.03) continue;
+      const look = f.look;
+
+      // short branchlets from the tip to each sub cluster
+      for (let s = 0; s < f.subs.length; s++) {
+        const sb = f.subs[s];
+        fTip.x = tx; fTip.y = ty; fTip.z = tz;
+        drawTube3D(
+          (u, out) => {
+            out.x = fTip.x + sb.x * u * pop;
+            out.y = fTip.y + sb.y * u * pop;
+            out.z = fTip.z + sb.z * u * pop;
+          },
+          1.0, 3, 0.0045, 0.0035, ID.STEM,
+          26, 96, 50, 80, 206, 120
+        );
+      }
+
+      const c = look.rgb, h = look.hi;
+      for (let i = 0; i < f.florets.length; i++) {
+        const fl = f.florets[i];
+        const rad = look.r * fl.s * pop;
+        if (rad < 0.002) continue;
+        stampEllipsoid(
+          tx + fl.x * pop, ty + fl.y * pop, tz + fl.z * pop,
+          rad, rad * (f.type === 2 ? 0.85 : 1), 0,
+          ID.STEM,
+          c[0], c[1], c[2],
+          h[0], h[1], h[2]
+        );
+      }
+    }
+  }
+
+  // --------------------------------------------------------------------------
+  //  2c. heart winged butterflies
+  // --------------------------------------------------------------------------
+
+  const bfPos = { x: 0, y: 0, z: 0 };
+  const bfPos2 = { x: 0, y: 0, z: 0 };
+  const bfScreen = new Float32Array(BUTTERFLY_COUNT * 3);
+
+  function butterflyPathAt(b, idx, T, presence, startleAge, startleCount, out) {
+    let bump = 0;
+    let extra = 0;
+    if (startleCount > 0) {
+      extra = (startleCount - 1) * 1.7;
+      if (startleAge >= 0) {
+        extra += 1.7 * (1 - Math.exp(-1.5 * startleAge));
+        bump = startleAge < 4 ? Math.sin(PI * startleAge / 4) : 0;
+      } else {
+        extra += 1.7;
+      }
+    }
+    const ang = b.phase + b.dir * (b.speed * T + extra);
+    const away = 1 - presence;
+    const R = b.orbitR + 0.06 * Math.sin(T * 0.45 + b.phase) + 0.42 * bump + away * 1.5;
+    out.x = Math.sin(ang) * R;
+    out.z = 0.02 + Math.cos(ang) * R * 0.92;
+    out.y = b.y0 + 0.09 * Math.sin(T * 0.6 + b.phase) + 0.035 * Math.sin(T * 1.7 + b.phase * 2) +
+      0.22 * bump + away * 0.6;
+    return bump;
+  }
+
+  function renderButterflies(opts) {
+    const presenceAll = clamp(Number(opts.butterflies) || 0, 0, 1);
+    bfScreen.fill(-1);
+    if (presenceAll <= 0.001) return;
+    const T = proj.time;
+    const ages = opts.butterflyStartleAge;
+    const counts = opts.butterflyStartleCount;
+
+    for (let i = 0; i < BUTTERFLIES.length; i++) {
+      const b = BUTTERFLIES[i];
+      const pres = easeInOutCubic(clamp(presenceAll * 1.7 - i * 0.14, 0, 1));
+      if (pres <= 0.01) continue;
+      const age = ages ? ages[i] : -1;
+      const cnt = counts ? counts[i] : 0;
+      const bump = butterflyPathAt(b, i, T, pres, age, cnt, bfPos);
+      butterflyPathAt(b, i, T + 0.05, pres, age >= 0 ? age + 0.05 : age, cnt, bfPos2);
+
+      // face outward from the bouquet turned a little toward the direction of travel
+      let nx = bfPos.x, nz = bfPos.z - 0.02;
+      const nl = Math.hypot(nx, nz) || 1;
+      nx /= nl; nz /= nl;
+      let tx = bfPos2.x - bfPos.x, tz = bfPos2.z - bfPos.z;
+      const tl = Math.hypot(tx, tz) || 1;
+      tx /= tl; tz /= tl;
+      // lean toward the viewer too so the heart shape reads from every angle
+      const camX = -proj.sinY, camZ = proj.cosY;
+      nx = nx * 0.45 + tx * 0.25 + camX * 0.75;
+      nz = nz * 0.45 + tz * 0.25 + camZ * 0.75;
+      const nl2 = Math.hypot(nx, nz) || 1;
+      nx /= nl2; nz /= nl2;
+      // body axis leans slightly forward over the facing direction
+      const lean = 0.28;
+      let upx = nx * lean, upy = 1, upz = nz * lean;
+      const ul = Math.hypot(upx, upy, upz);
+      upx /= ul; upy /= ul; upz /= ul;
+      // right equals up cross normal
+      const rx = upy * nz, ry = upz * nx - upx * nz, rz = -upy * nx;
+      const rl = Math.hypot(rx, ry, rz) || 1;
+
+      const S = b.size * (0.4 + 0.6 * pres);
+      const flapHz = b.flap * (1 + 1.4 * bump);
+      // wings rest mostly open as a heart and fold in a quick beat
+      const beat = 0.5 + 0.5 * Math.sin(T * TWO_PI * flapHz + b.phase * 3);
+      const flap = 0.06 + 0.85 * Math.pow(beat, 2.4);
+      const cF = Math.cos(flap), sF = Math.sin(flap);
+      mButterHue = b.hue;
+
+      for (let side = -1; side <= 1; side += 2) {
+        const lx = (rx / rl) * side * cF - nx * sF;
+        const ly = (ry / rl) * side * cF;
+        const lz = (rz / rl) * side * cF - nz * sF;
+        // fan grid from an inner wing point to the half heart outline
+        const fx0 = 0.42, fy0 = 0.25;
+        for (let i2 = 0; i2 <= 1; i2++) {
+          for (let j = 0; j <= HEART_N; j++) {
+            const idx = i2 * (HEART_N + 1) + j;
+            const hx = i2 === 0 ? fx0 : HEART_X[j];
+            const hy = i2 === 0 ? fy0 : HEART_Y[j];
+            vWx[idx] = bfPos.x + upx * hy * S + lx * hx * S;
+            vWy[idx] = bfPos.y + upy * hy * S + ly * hx * S;
+            vWz[idx] = bfPos.z + upz * hy * S + lz * hx * S;
+            vU[idx] = i2;
+            vV[idx] = j / HEART_N;
+            vAux[idx] = 0;
+          }
+        }
+        rasterGrid(1, HEART_N, ID.BUTTERFLY, MAT_BUTTERFLY);
+      }
+
+      // slim dark body from tail to head
+      drawTube3D(
+        (u, out) => {
+          const hy = mix(-0.62, 0.82, u);
+          out.x = bfPos.x + upx * hy * S + nx * 0.004;
+          out.y = bfPos.y + upy * hy * S;
+          out.z = bfPos.z + upz * hy * S + nz * 0.004;
+        },
+        1.0, 3, 0.0062, 0.0048, ID.BUTTERFLY,
+        40, 16, 52, 120, 70, 150
+      );
+
+      const sp = projectPoint(bfPos.x, bfPos.y, bfPos.z);
+      bfScreen[i * 3] = sp.x;
+      bfScreen[i * 3 + 1] = sp.y;
+      bfScreen[i * 3 + 2] = S * sp.persp * proj.scale;
+    }
+  }
+
+  // nearest butterfly to a tapped cell from the last rendered frame
+  function pickButterfly(cellX, cellY) {
+    let best = -1;
+    let bestD = Infinity;
+    for (let i = 0; i < BUTTERFLY_COUNT; i++) {
+      const sx = bfScreen[i * 3];
+      if (sx < 0) continue;
+      const dx = (cellX - sx) * proj.cellAspect;
+      const dy = cellY - bfScreen[i * 3 + 1];
+      const d = Math.hypot(dx, dy);
+      if (d < bestD) {
+        bestD = d;
+        best = i;
+      }
+    }
+    return best;
+  }
+
+  // --------------------------------------------------------------------------
   //  3. Sculpted 3D Stargazer Pink Oriental Lilies (ID.LILY_BASE + 0..4)
   // --------------------------------------------------------------------------
 
@@ -1952,7 +2282,9 @@ export function createBouquetModel(/* opts = {} */) {
     for (let i = 0; i < lilyOrder.length; i++) {
       renderLily(lilyOrder[i], t);
     }
+    renderButterflies(opts);
     renderRibbon(t);
+    renderFillers(t);
     renderWrapCone(t);
     for (let i = 0; i < BUDS.length; i++) {
       renderBud(BUDS[i], t);
@@ -2046,6 +2378,7 @@ export function createBouquetModel(/* opts = {} */) {
     render,
     getLilyAnchor,
     getLilyWhisperIndex,
+    pickButterfly,
     getEnvelopeRect,
     isEnvelopeVisible,
   };

@@ -5,6 +5,11 @@
 
 :root {
   --bg-void: #000000;
+  /* deep space backdrop behind the ascii bouquet */
+  --space-deep: #05020b;
+  --space-violet: #1a0b33;
+  --space-plum: #2b0f45;
+  --space-magenta: #3a0f3d;
 
   --ink-ivory: #fff2f6;
   --ink-blush: #ebd4df;
@@ -34,7 +39,7 @@
 
 html {
   -webkit-text-size-adjust: 100%;
-  background: var(--bg-void);
+  background: var(--space-deep);
   width: 100%;
   height: 100%;
   overflow: hidden;
@@ -46,7 +51,7 @@ body {
   width: 100%;
   height: 100%;
   min-height: 100dvh;
-  background: var(--bg-void);
+  background: var(--space-deep);
   color: var(--ink-ivory);
   font-family: var(--font-sans);
   overflow: hidden;
@@ -204,19 +209,57 @@ body.is-og-capture .hero-header {
   inset: 0;
   width: 100vw;
   height: 100dvh;
-  background: var(--bg-void);
+  overflow: hidden;
+  /* dark purple space with a soft galactic glow behind the bouquet */
+  background:
+    radial-gradient(ellipse 60% 48% at 50% 46%, rgba(76, 30, 128, 0.34) 0%, rgba(76, 30, 128, 0) 70%),
+    radial-gradient(ellipse 120% 90% at 50% 50%, var(--space-violet) 0%, var(--space-deep) 78%);
   z-index: 1;
+}
+
+/* drifting nebula clouds kept on their own layer so they stay cheap to animate */
+.bouquet-stage::before {
+  content: '';
+  position: absolute;
+  inset: -20%;
+  pointer-events: none;
+  background:
+    radial-gradient(ellipse 38% 26% at 22% 24%, rgba(132, 52, 196, 0.30) 0%, rgba(132, 52, 196, 0) 72%),
+    radial-gradient(ellipse 34% 30% at 80% 30%, rgba(196, 58, 150, 0.20) 0%, rgba(196, 58, 150, 0) 70%),
+    radial-gradient(ellipse 46% 24% at 70% 78%, rgba(98, 40, 170, 0.28) 0%, rgba(98, 40, 170, 0) 72%),
+    radial-gradient(ellipse 30% 22% at 18% 74%, rgba(170, 64, 190, 0.18) 0%, rgba(170, 64, 190, 0) 70%),
+    linear-gradient(118deg, rgba(0, 0, 0, 0) 34%, rgba(150, 90, 220, 0.10) 48%, rgba(0, 0, 0, 0) 62%);
+  z-index: 0;
+  filter: blur(8px);
+  animation: nebula-drift 90s ease-in-out infinite alternate;
+  will-change: transform;
+}
+
+/* soft vignette so the edges fall into deep space */
+.bouquet-stage::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+  background: radial-gradient(ellipse 85% 80% at 50% 48%, rgba(0, 0, 0, 0) 55%, rgba(2, 0, 6, 0.72) 100%);
+}
+
+@keyframes nebula-drift {
+  0% { transform: translate3d(-2%, -1%, 0) rotate(-2deg) scale(1.02); }
+  100% { transform: translate3d(2%, 1.5%, 0) rotate(2deg) scale(1.06); }
 }
 
 .bouquet-canvas {
   position: fixed;
   inset: 0;
+  z-index: 1;
   width: 100vw;
   height: 100dvh;
   display: block;
-  background: var(--bg-void);
-  /* horizontal swipes turn the bouquet vertical swipes stay with the browser */
-  touch-action: pan-y;
+  background: transparent;
+  /* the bouquet owns every touch so one finger turns it and two fingers zoom */
+  touch-action: none;
   overscroll-behavior: none;
   user-select: none;
   -webkit-user-select: none;
@@ -741,6 +784,8 @@ body:has(.bloom-whisper.is-visible) .turn-hint {
 .letter-modal {
   position: relative;
   isolation: isolate;
+  /* vertical swipes scroll the letter horizontal swipes turn its pages */
+  touch-action: pan-y;
   width: min(100%, 580px);
   max-height: min(92dvh, 750px);
   overflow-y: auto;
@@ -1014,13 +1059,19 @@ body:has(.bloom-whisper.is-visible) .turn-hint {
   letter-spacing: 0.08em;
 }
 
-.letter-tap-hint {
-  margin: 4px 0 0;
-  text-align: center;
-  font-family: var(--font-sans);
-  font-size: 0.72rem;
-  letter-spacing: 0.04em;
-  color: var(--ink-soft);
+/* page ends disable the matching button */
+.letter-nav-btn:disabled {
+  opacity: 0.32;
+  cursor: default;
+  pointer-events: none;
+}
+
+/* hidden letter parts on middle pages */
+.letter-greeting[hidden],
+.letter-closing[hidden],
+.letter-signature[hidden],
+.letter-postscript[hidden] {
+  display: none;
 }
 
 /* ==========================================================================
@@ -1124,6 +1175,10 @@ body:has(.bloom-whisper.is-visible) .turn-hint {
    Reduced Motion Respect
    ========================================================================== */
 @media (prefers-reduced-motion: reduce) {
+  .bouquet-stage::before {
+    animation: none;
+  }
+
   .turn-hint::before,
   .turn-hint::after {
     animation: none;

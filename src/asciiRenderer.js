@@ -38,6 +38,8 @@ export const ASCII_CONFIG = {
 };
 
 const GLYPH_COUNT = DENSITY_RAMP.length; // 16
+// how much the dark veil behind bouquet cells hides the nebula
+const BOUQUET_BACKING = 0.5;
 const MAX_RIPPLES = 8;
 
 const VERT_SRC = `
@@ -70,6 +72,8 @@ uniform float uHasRipples; // 0.0 when no ripple active (skips loop completely)
 uniform float uCelebrate;  // 0.0..1.0 celebration shower boost when all 5 whispers are found
 uniform vec3 uHover;       // (cellX, cellY, strength 0..1)
 uniform vec4 uRipples[8];  // (cellX, cellY, ageSec, durationSec)
+uniform float uStarShift;  // star field drift in cells so space turns slowly with the bouquet
+uniform float uBacking;    // dark veil behind bouquet cells so glyphs stay crisp on the nebula
 
 float hash12(vec2 p) {
   vec3 p3 = fract(vec3(p.xyx) * 0.1031);
@@ -140,6 +144,42 @@ vec3 evalStardust(vec2 cell, vec2 localUv) {
   return dustCol * mask * clamp(fade, 0.0, 1.0);
 }
 
+// sparse twinkling ascii stars fixed in space returns premultiplied rgba
+vec4 evalStars(vec2 cell, vec2 localUv) {
+  vec2 starCell = vec2(mod(floor(cell.x + uStarShift), uGrid.x), cell.y);
+  float rnd = hash12(starCell + vec2(91.7, 13.1));
+  if (rnd < 0.9925) {
+    return vec4(0.0);
+  }
+  vec2 props = hash22(starCell + vec2(5.9, 61.3));
+  float still = step(0.5, uReducedMotion) + step(abs(uTime), 0.01);
+  float tw = 0.5 + 0.5 * sin(uTime * (0.7 + props.x * 1.9) + props.y * 6.2831853);
+  float bright = still > 0.5 ? 0.62 : mix(0.28, 0.95, tw * tw);
+  float big = (rnd - 0.9925) / 0.0075;
+
+  float gIdx = 1.0; // '.'
+  if (big > 0.93) {
+    gIdx = 9.0; // '*'
+  } else if (big > 0.80) {
+    gIdx = 8.0; // '+'
+  } else if (big > 0.55) {
+    gIdx = 2.0; // ','
+  }
+  float alpha = sampleGlyph1Tap(gIdx, localUv);
+  if (alpha < 0.03) {
+    return vec4(0.0);
+  }
+  float mask = smoothstep(0.03, 0.60, alpha) * bright;
+
+  vec3 starCol = vec3(0.93, 0.90, 1.0); // cool white
+  if (props.y > 0.72) {
+    starCol = vec3(0.80, 0.62, 1.0); // violet
+  } else if (props.y > 0.52) {
+    starCol = vec3(1.0, 0.70, 0.90); // pink
+  }
+  return vec4(starCol * mask, mask);
+}
+
 void main() {
   // Top-down UV matching Canvas2D coordinate space (0,0 = top-left).
   vec2 screenUv = vec2(vUv.x, 1.0 - vUv.y);
@@ -201,9 +241,15 @@ void main() {
     src = texture2D(uColorTex, (srcCell + 0.5) / uGrid);
   }
   if (src.a < 0.04) {
-    gl_FragColor = vec4(evalStardust(cell, localUv), 1.0);
+    // empty space is transparent so the css nebula shows through behind stars and dust
+    vec3 dust = evalStardust(cell, localUv);
+    vec4 star = evalStars(cell, localUv);
+    vec3 rgb = min(dust + star.rgb, vec3(1.0));
+    float a = max(max(dust.r, max(dust.g, dust.b)), star.a);
+    gl_FragColor = vec4(rgb, a);
     return;
   }
+  float backing = uBacking * src.a;
 
   // 2. Peak-weighted luminance blend (62% maxChan) with gentle lift (~pow(0.95))
   //    so saturated Stargazer hot-pink petals map straight into lush glowing
@@ -252,7 +298,7 @@ void main() {
   // 5. Sample crisp 1-tap LINEAR glyph mask from 2x physical-resolution atlas.
   float rawAlpha = sampleGlyph1Tap(glyphIdx, localUv);
   if (rawAlpha < 0.03) {
-    gl_FragColor = vec4(0.0, 0.0, 0.0, 1.0);
+    gl_FragColor = vec4(0.0, 0.0, 0.0, backing);
     return;
   }
 
@@ -273,8 +319,9 @@ void main() {
   }
   col = clamp(col, 0.0, 1.0);
 
-  vec3 outRgb = col * glyphMask * src.a;
-  gl_FragColor = vec4(outRgb, 1.0);
+  float cover = glyphMask * src.a;
+  vec3 outRgb = col * cover;
+  gl_FragColor = vec4(outRgb, 1.0 - (1.0 - cover) * (1.0 - backing));
 }
 `;
 
@@ -481,6 +528,13 @@ export function createAsciiRenderer(canvasEl, options = {}) {
   let celebrateStartSec = -100;
   let celebrateDurationSec = 0;
   let dustScroll = 0;
+  let starShift = 0;
+  // star column wraps so the field repeats seamlessly as the bouquet turns
+  const starColumn = (cx) => {
+    const span = Math.max(1, cols);
+    const c = Math.floor(cx + starShift) % span;
+    return c < 0 ? c + span : c;
+  };
 
   const hover = {
     x: 0,
@@ -537,6 +591,8 @@ export function createAsciiRenderer(canvasEl, options = {}) {
       uCellAspect: gl.getUniformLocation(program, 'uCellAspect'),
       uTime: gl.getUniformLocation(program, 'uTime'),
       uDustScroll: gl.getUniformLocation(program, 'uDustScroll'),
+      uStarShift: gl.getUniformLocation(program, 'uStarShift'),
+      uBacking: gl.getUniformLocation(program, 'uBacking'),
       uReducedMotion: gl.getUniformLocation(program, 'uReducedMotion'),
       uHasRipples: gl.getUniformLocation(program, 'uHasRipples'),
       uCelebrate: gl.getUniformLocation(program, 'uCelebrate'),
@@ -549,7 +605,7 @@ export function createAsciiRenderer(canvasEl, options = {}) {
     gl.uniform1i(uniforms.uGlyphTex, 1);
     gl.disable(gl.DEPTH_TEST);
     gl.disable(gl.BLEND);
-    gl.clearColor(0, 0, 0, 1);
+    gl.clearColor(0, 0, 0, 0);
 
     return true;
   }
@@ -573,7 +629,9 @@ export function createAsciiRenderer(canvasEl, options = {}) {
   // Acquire WebGL2 -> WebGL1 -> Canvas2D automatically.
   if (!shouldForceCanvas2D()) {
     const glAttrs = {
-      alpha: false,
+      // transparent canvas lets the nebula backdrop show through empty space
+      alpha: true,
+      premultipliedAlpha: true,
       antialias: false,
       depth: false,
       stencil: false,
@@ -602,7 +660,7 @@ export function createAsciiRenderer(canvasEl, options = {}) {
 
   if (!gl) {
     mode = 'canvas2d';
-    ctx2d = canvasEl.getContext('2d', { alpha: false });
+    ctx2d = canvasEl.getContext('2d', { alpha: true });
   }
 
   // Context loss resilience for WebGL.
@@ -804,6 +862,8 @@ export function createAsciiRenderer(canvasEl, options = {}) {
     gl.uniform1f(uniforms.uCellAspect, cellAspect);
     gl.uniform1f(uniforms.uTime, reduced ? 0 : timeSeconds);
     gl.uniform1f(uniforms.uDustScroll, dustScroll);
+    gl.uniform1f(uniforms.uStarShift, starShift);
+    gl.uniform1f(uniforms.uBacking, BOUQUET_BACKING);
     gl.uniform1f(uniforms.uReducedMotion, reduced ? 1 : 0);
     gl.uniform1f(uniforms.uHasRipples, hasActiveRipple ? 1 : 0);
     gl.uniform1f(uniforms.uCelebrate, celebrateLevel);
@@ -818,8 +878,7 @@ export function createAsciiRenderer(canvasEl, options = {}) {
   function drawCanvas2D(timeSeconds, wallNow, reduced) {
     if (!ctx2d) return;
 
-    ctx2d.fillStyle = '#000000';
-    ctx2d.fillRect(0, 0, physW, physH);
+    ctx2d.clearRect(0, 0, physW, physH);
 
     const img = colorCtx.getImageData(0, 0, cols, rows);
     const data = img.data;
@@ -917,6 +976,19 @@ export function createAsciiRenderer(canvasEl, options = {}) {
         const aByte = inBounds ? data[pIdx + 3] : 0;
 
         if (aByte < 10) {
+          const starRnd = hash12JS(starColumn(cx) + 91.7, cy + 13.1);
+          if (starRnd >= 0.9925) {
+            const [spx, spy] = hash22JS(starColumn(cx) + 5.9, cy + 61.3);
+            const tw = 0.5 + 0.5 * Math.sin(t * (0.7 + spx * 1.9) + spy * 6.2831853);
+            const bright = activeMotion ? 0.28 + 0.67 * tw * tw : 0.62;
+            const big = (starRnd - 0.9925) / 0.0075;
+            const sg = big > 0.93 ? 9 : big > 0.8 ? 8 : big > 0.55 ? 2 : 1;
+            let sr = 0.93, sgc = 0.90, sb = 1.0;
+            if (spy > 0.72) { sr = 0.80; sgc = 0.62; sb = 1.0; } else if (spy > 0.52) { sr = 1.0; sgc = 0.70; sb = 0.90; }
+            ctx2d.fillStyle = `rgba(${Math.round(sr * 255)},${Math.round(sgc * 255)},${Math.round(sb * 255)},${bright.toFixed(2)})`;
+            lastColorKey = -1;
+            ctx2d.fillText(DENSITY_RAMP[sg], (cx + 0.5) * physCellW, drawY);
+          }
           if (activeMotion) {
             const rnd = hash12JS(cx + 11.3, scrollY + 47.9);
             if (rnd >= dustThreshold) {
@@ -1176,6 +1248,11 @@ export function createAsciiRenderer(canvasEl, options = {}) {
     return { colorCtx, idCtx };
   }
 
+  // star field drift in cells driven by the bouquet rotation
+  function setStarShift(cells) {
+    starShift = Number.isFinite(cells) ? cells : 0;
+  }
+
   function clearSource() {
     colorCtx.clearRect(0, 0, colorCanvas.width, colorCanvas.height);
     idCtx.clearRect(0, 0, idCanvas.width, idCanvas.height);
@@ -1223,6 +1300,7 @@ export function createAsciiRenderer(canvasEl, options = {}) {
     getGrid,
     getSourceContexts,
     clearSource,
+    setStarShift,
     draw,
     ripple,
     celebrate,
