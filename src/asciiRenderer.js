@@ -66,6 +66,7 @@ uniform float uCellAspect; // cellW / cellH
 uniform float uTime;
 uniform float uReducedMotion;
 uniform float uHasRipples; // 0.0 when no ripple active (skips loop completely)
+uniform float uCelebrate;  // 0.0..1.0 celebration shower boost when all 5 whispers are found
 uniform vec3 uHover;       // (cellX, cellY, strength 0..1)
 uniform vec4 uRipples[4];  // (cellX, cellY, ageSec, durationSec)
 
@@ -88,6 +89,55 @@ float sampleGlyph1Tap(float glyphIdx, vec2 localUv) {
   vec2 clamped = clamp(localUv, halfTexel, 1.0 - halfTexel);
   vec2 uv = vec2((glyphIdx + clamped.x) * (1.0 / 16.0), clamped.y);
   return texture2D(uGlyphTex, uv).a;
+}
+
+vec3 evalStardust(vec2 cell, vec2 localUv, float gridScale) {
+  if (uReducedMotion > 0.5 || uTime <= 0.01) {
+    return vec3(0.0);
+  }
+
+  float rowSpeed = (3.4 + 2.4 * uCelebrate) * gridScale;
+  float scrollY = floor(cell.y + uTime * rowSpeed);
+  vec2 laneCell = vec2(cell.x, scrollY);
+  float rnd = hash12(laneCell + vec2(11.3, 47.9));
+  float threshold = mix(0.9955, 0.968, clamp(uCelebrate, 0.0, 1.0));
+
+  if (rnd < threshold) {
+    return vec3(0.0);
+  }
+
+  float sub = fract((rnd - threshold) / max(1.0 - threshold, 0.0001));
+  vec2 props = hash22(laneCell + vec2(29.1, 73.7));
+  float twinkle = 0.5 + 0.5 * sin(uTime * (2.2 + props.x * 2.6 + uCelebrate * 2.0) + props.y * 6.2831853);
+  float fade = mix(0.24, 0.62, twinkle) + uCelebrate * 0.36;
+  fade *= smoothstep(0.0, 0.35, sub);
+
+  float gPick = props.x;
+  float gIdx = 1.0; // '.'
+  if (gPick > 0.92) {
+    gIdx = 2.0; // ','
+  } else if (gPick > 0.78) {
+    gIdx = 9.0; // '*'
+  } else if (gPick > 0.58) {
+    gIdx = 8.0; // '+'
+  } else if (gPick > 0.36) {
+    gIdx = 3.0; // ':'
+  }
+
+  float alpha = sampleGlyph1Tap(gIdx, localUv);
+  if (alpha < 0.03) {
+    return vec3(0.0);
+  }
+  float mask = smoothstep(0.03, 0.60, alpha);
+
+  vec3 dustCol = vec3(1.0, 0.72, 0.86); // blush pink
+  if (props.y > 0.66) {
+    dustCol = vec3(1.0, 0.86, 0.52); // warm gold
+  } else if (props.y > 0.33) {
+    dustCol = vec3(0.82, 0.71, 0.98); // soft lavender
+  }
+
+  return dustCol * mask * clamp(fade, 0.0, 1.0);
 }
 
 void main() {
@@ -144,15 +194,14 @@ void main() {
       }
     }
     srcCell = floor(cell - cellOffset + 0.5);
-    if (srcCell.x < 0.0 || srcCell.y < 0.0 || srcCell.x >= uGrid.x || srcCell.y >= uGrid.y) {
-      gl_FragColor = vec4(0.0, 0.0, 0.0, 1.0);
-      return;
-    }
   }
 
-  vec4 src = texture2D(uColorTex, (srcCell + 0.5) / uGrid);
+  vec4 src = vec4(0.0);
+  if (srcCell.x >= 0.0 && srcCell.y >= 0.0 && srcCell.x < uGrid.x && srcCell.y < uGrid.y) {
+    src = texture2D(uColorTex, (srcCell + 0.5) / uGrid);
+  }
   if (src.a < 0.04) {
-    gl_FragColor = vec4(0.0, 0.0, 0.0, 1.0);
+    gl_FragColor = vec4(evalStardust(cell, localUv, gridScale), 1.0);
     return;
   }
 
@@ -429,6 +478,9 @@ export function createAsciiRenderer(canvasEl, options = {}) {
   }));
   const rippleUniformBuf = new Float32Array(MAX_RIPPLES * 4);
 
+  let celebrateStartSec = -100;
+  let celebrateDurationSec = 0;
+
   const hover = {
     x: 0,
     y: 0,
@@ -485,6 +537,7 @@ export function createAsciiRenderer(canvasEl, options = {}) {
       uTime: gl.getUniformLocation(program, 'uTime'),
       uReducedMotion: gl.getUniformLocation(program, 'uReducedMotion'),
       uHasRipples: gl.getUniformLocation(program, 'uHasRipples'),
+      uCelebrate: gl.getUniformLocation(program, 'uCelebrate'),
       uHover: gl.getUniformLocation(program, 'uHover'),
       uRipples: gl.getUniformLocation(program, 'uRipples[0]'),
     };
@@ -681,6 +734,19 @@ export function createAsciiRenderer(canvasEl, options = {}) {
     }
   }
 
+  function getCelebrateLevel(wallNow, reduced) {
+    if (reduced || celebrateDurationSec <= 0) {
+      return 0;
+    }
+    const age = wallNow - celebrateStartSec;
+    if (age < 0 || age >= celebrateDurationSec) {
+      celebrateDurationSec = 0;
+      return 0;
+    }
+    const p = age / celebrateDurationSec;
+    return Math.sin(Math.min(1, 0.35 + p * 6.5) * Math.PI * 0.5) * Math.pow(1 - p, 1.35);
+  }
+
   function drawWebGL(timeSeconds, wallNow, reduced) {
     if (!gl || contextLost || !program) return;
 
@@ -723,12 +789,15 @@ export function createAsciiRenderer(canvasEl, options = {}) {
       }
     }
 
+    const celebrateLevel = getCelebrateLevel(wallNow, reduced);
+
     gl.uniform2f(uniforms.uGrid, cols, rows);
     gl.uniform2f(uniforms.uAtlasTile, atlasTileW, atlasTileH);
     gl.uniform1f(uniforms.uCellAspect, cellAspect);
     gl.uniform1f(uniforms.uTime, reduced ? 0 : timeSeconds);
     gl.uniform1f(uniforms.uReducedMotion, reduced ? 1 : 0);
     gl.uniform1f(uniforms.uHasRipples, hasActiveRipple ? 1 : 0);
+    gl.uniform1f(uniforms.uCelebrate, celebrateLevel);
     gl.uniform3f(uniforms.uHover, hover.x, hover.y, hover.strength);
     if (hasActiveRipple) {
       gl.uniform4fv(uniforms.uRipples, rippleUniformBuf);
@@ -771,6 +840,7 @@ export function createAsciiRenderer(canvasEl, options = {}) {
 
     const t = reduced ? 0 : timeSeconds;
     const activeMotion = !reduced && Math.abs(t) > 0.0001 ? 1 : 0;
+    const celebrateLevel = getCelebrateLevel(wallNow, reduced);
     const hoverActive = hover.strength > 0.001;
     const invAspect = 1 / Math.max(cellAspect, 0.1);
     const gridScale = Math.max(rows, 54) * 0.01;
@@ -778,10 +848,15 @@ export function createAsciiRenderer(canvasEl, options = {}) {
     const reducedF = reduced ? 1 : 0;
     const motionScale = reduced ? 0.14 : 1.0;
 
+    const dustRowSpeed = (3.4 + 2.4 * celebrateLevel) * gridScale;
+    const dustScrollOffset = activeMotion ? t * dustRowSpeed : 0;
+    const dustThreshold = 0.9955 + (0.968 - 0.9955) * celebrateLevel;
+
     let lastColorKey = -1;
 
     for (let cy = 0; cy < rows; cy++) {
       const drawY = (cy + 0.52) * physCellH;
+      const scrollY = Math.floor(cy + dustScrollOffset);
       for (let cx = 0; cx < cols; cx++) {
         let offX = 0;
         let offY = 0;
@@ -830,11 +905,44 @@ export function createAsciiRenderer(canvasEl, options = {}) {
 
         const sx = Math.floor(cx - offX + 0.5);
         const sy = Math.floor(cy - offY + 0.5);
-        if (sx < 0 || sy < 0 || sx >= cols || sy >= rows) continue;
+        const inBounds = sx >= 0 && sy >= 0 && sx < cols && sy < rows;
+        const pIdx = inBounds ? (sy * cols + sx) * 4 : -1;
+        const aByte = inBounds ? data[pIdx + 3] : 0;
 
-        const pIdx = (sy * cols + sx) * 4;
-        const aByte = data[pIdx + 3];
-        if (aByte < 10) continue;
+        if (aByte < 10) {
+          if (activeMotion) {
+            const rnd = hash12JS(cx + 11.3, scrollY + 47.9);
+            if (rnd >= dustThreshold) {
+              const sub = ((rnd - dustThreshold) / Math.max(1 - dustThreshold, 0.0001)) % 1;
+              const [px0, py0] = hash22JS(cx + 29.1, scrollY + 73.7);
+              const twinkle = 0.5 + 0.5 * Math.sin(t * (2.2 + px0 * 2.6 + celebrateLevel * 2.0) + py0 * 6.2831853);
+              const subFade = Math.min(1, sub / 0.35);
+              const fade = Math.min(1, (0.24 + (0.62 - 0.24) * twinkle + celebrateLevel * 0.36) * subFade);
+              let gIdx = 1;
+              if (px0 > 0.92) gIdx = 2;
+              else if (px0 > 0.78) gIdx = 9;
+              else if (px0 > 0.58) gIdx = 8;
+              else if (px0 > 0.36) gIdx = 3;
+
+              let dr = 1.0, dg = 0.72, db = 0.86;
+              if (py0 > 0.66) {
+                dr = 1.0; dg = 0.86; db = 0.52;
+              } else if (py0 > 0.33) {
+                dr = 0.82; dg = 0.71; db = 0.98;
+              }
+              const rOut = Math.round(dr * fade * 255);
+              const gOut = Math.round(dg * fade * 255);
+              const bOut = Math.round(db * fade * 255);
+              const colorKey = (rOut << 16) | (gOut << 8) | bOut;
+              if (colorKey !== lastColorKey) {
+                ctx2d.fillStyle = `rgb(${rOut},${gOut},${bOut})`;
+                lastColorKey = colorKey;
+              }
+              ctx2d.fillText(DENSITY_RAMP[gIdx], (cx + 0.5) * physCellW, drawY);
+            }
+          }
+          continue;
+        }
 
         const a = aByte / 255;
         const r0 = data[pIdx] / 255;
@@ -1044,6 +1152,14 @@ export function createAsciiRenderer(canvasEl, options = {}) {
     return fallbackId;
   }
 
+  function celebrate(durationSec = 2.6) {
+    if (disposed || isReducedMotion()) return;
+    const d = Number(durationSec);
+    if (!Number.isFinite(d) || d <= 0) return;
+    celebrateStartSec = nowSeconds();
+    celebrateDurationSec = d;
+  }
+
   function getGrid() {
     return { cols, rows, cellAspect, cellW, cellH };
   }
@@ -1094,6 +1210,7 @@ export function createAsciiRenderer(canvasEl, options = {}) {
     getSourceContexts,
     draw,
     ripple,
+    celebrate,
     setHover,
     clientToCell,
     cellToClient,

@@ -347,6 +347,8 @@ export function createBouquetModel(/* opts = {} */) {
     sinP: 0,
     swayFade: 0,
     time: 0,
+    breezeX: 0,
+    breezeY: 0,
   };
 
   function setupProjection(cols, rows, opts) {
@@ -354,6 +356,8 @@ export function createBouquetModel(/* opts = {} */) {
     const parallaxX = clamp((opts && opts.parallaxX) || 0, -1, 1);
     const parallaxY = clamp((opts && opts.parallaxY) || 0, -1, 1);
     const time = (opts && Number.isFinite(opts.time)) ? opts.time : 0;
+    const breezeX = (opts && Number.isFinite(opts.breezeX)) ? clamp(opts.breezeX, -1.5, 1.5) : 0;
+    const breezeY = (opts && Number.isFinite(opts.breezeY)) ? clamp(opts.breezeY, -1.5, 1.5) : 0;
 
     // Fit cleanly in safe zone (~11% top header .. ~88% bottom controls)
     // on both wide desktop (~300x140) and narrow 375px phone (~140x210) with zero cropping!
@@ -378,6 +382,8 @@ export function createBouquetModel(/* opts = {} */) {
     proj.sinP = Math.sin(pitch);
     proj.time = time;
     proj.swayFade = time === 0 ? 0 : Math.min(1, Math.abs(time) * 0.85);
+    proj.breezeX = breezeX;
+    proj.breezeY = breezeY;
   }
 
   const tmpPt = { x: 0, y: 0, z: 0, persp: 1 };
@@ -397,22 +403,37 @@ export function createBouquetModel(/* opts = {} */) {
 
   const tmpSway = { dx: 0, dy: 0, dz: 0 };
   function evalSway(y, phase, amp = 1) {
-    if (proj.swayFade === 0) {
+    if (proj.swayFade === 0 && proj.breezeX === 0 && proj.breezeY === 0) {
       tmpSway.dx = 0;
       tmpSway.dy = 0;
       tmpSway.dz = 0;
       return tmpSway;
     }
     const h = clamp((y + 0.52) / 1.55, 0, 1.15);
-    const flex = h * h * proj.swayFade * amp;
+    const baseFlex = h * h * amp;
+    const idleFlex = baseFlex * proj.swayFade;
     const t = proj.time;
-    const globalX = Math.sin(t * 0.95) * 0.017 + Math.sin(t * 0.43 + 0.8) * 0.008;
-    const localX = Math.sin(t * 1.45 + phase) * 0.010;
-    const localY = Math.cos(t * 1.25 + phase * 1.3) * 0.006;
-    const localZ = Math.sin(t * 1.12 + phase * 0.7 + 1.1) * 0.011;
-    tmpSway.dx = (globalX + localX) * flex;
-    tmpSway.dy = localY * flex;
-    tmpSway.dz = localZ * flex;
+    let dx = 0;
+    let dy = 0;
+    let dz = 0;
+    if (idleFlex > 0) {
+      const globalX = Math.sin(t * 0.95) * 0.017 + Math.sin(t * 0.43 + 0.8) * 0.008;
+      const localX = Math.sin(t * 1.45 + phase) * 0.010;
+      const localY = Math.cos(t * 1.25 + phase * 1.3) * 0.006;
+      const localZ = Math.sin(t * 1.12 + phase * 0.7 + 1.1) * 0.011;
+      dx = (globalX + localX) * idleFlex;
+      dy = localY * idleFlex;
+      dz = localZ * idleFlex;
+    }
+    if (proj.breezeX !== 0 || proj.breezeY !== 0) {
+      const breezeWave = 1.0 + 0.16 * Math.sin(phase + y * 2.5);
+      dx += proj.breezeX * 0.072 * baseFlex * breezeWave;
+      dy += proj.breezeY * 0.036 * baseFlex * breezeWave;
+      dz -= Math.abs(proj.breezeX) * 0.022 * baseFlex;
+    }
+    tmpSway.dx = dx;
+    tmpSway.dy = dy;
+    tmpSway.dz = dz;
     return tmpSway;
   }
 
@@ -674,11 +695,12 @@ export function createBouquetModel(/* opts = {} */) {
                 bb += (92 - bb) * greenZone;
               }
 
-              const whorlAo = mOuterDim + (1 - mOuterDim) * clamp((u - 0.15) * 2.4, 0, 1);
-              const baseShadow = 0.78 + 0.22 * clamp(u * 5.8, 0, 1);
+              const whorlAo = mOuterDim + (1 - mOuterDim) * clamp((u - 0.14) * 2.3, 0, 1);
+              const baseShadow = 0.72 + 0.28 * clamp(u * 5.2, 0, 1);
+              const microVein = Math.sin(av * 19.0 + u * 2.4) * 0.055 * (1 - whiteRim) * (1 - throatMask);
               const litFinal = clamp(
-                (lit * whorlAo * baseShadow * mDepthLit) * (1 - whiteRim * 0.10) + whiteRim * 0.24 + throatMask * 0.20,
-                0.30, 1.20
+                (lit * whorlAo * baseShadow * mDepthLit + microVein) * (1 - whiteRim * 0.10) + whiteRim * 0.24 + throatMask * 0.20,
+                0.28, 1.22
               );
               r = r * litFinal + spec * 36;
               g = g * litFinal + spec * 24;
@@ -1583,9 +1605,9 @@ export function createBouquetModel(/* opts = {} */) {
         const r = mix(rBud, rOpen, openFactor) + 0.055 * L * midLift;
         const h = mix(hBud, hOpen, openFactor) + 0.038 * L * openFactor * (1 - openFactor) * u + zLayer;
 
-        // Razor-sharp 6-pointed star lance taper with deep crisp V-notches separating all 6 petals!
+        // Plusher velvety star lance profile while keeping sharp pointed tips & deep V-notches!
         const baseW = Math.pow(Math.sin(u * PI), 0.78) * (1 - 0.28 * u);
-        const halfW = L * (0.206 * widthScale * baseW + 0.009 * (1 - u * 0.58)) * (0.46 + 0.54 * openFactor);
+        const halfW = L * (0.222 * widthScale * baseW + 0.009 * (1 - u * 0.58)) * (0.46 + 0.54 * openFactor);
 
         const cupR = -0.28 * openFactor;
         const cupF = 0.96;
@@ -1615,7 +1637,7 @@ export function createBouquetModel(/* opts = {} */) {
 
       mSeed = petalSeed;
       mOpen = openFactor;
-      mOuterDim = isOuter ? 0.82 : 1.0;
+      mOuterDim = isOuter ? 0.78 : 1.0;
       mBudGreen = 1 - smoothstep(0.05, 0.42, openFactor);
       rasterGrid(NU, NV, id, MAT_PETAL);
     }
@@ -1699,11 +1721,14 @@ export function createBouquetModel(/* opts = {} */) {
     };
   }
 
-  function renderEnvelope(t, envelopeOpen) {
+  function renderEnvelope(t, envelopeOpen, letterRiseOpt) {
     if (t < ENVELOPE_START) return;
     const eb = getEnvelopeBasis(t);
     const fade = clamp(eb.appear, 0.12, 1);
     const open = easeInOutCubic(clamp(envelopeOpen || 0, 0, 1));
+    const letterRise = letterRiseOpt === undefined
+      ? smoothstep(0.16, 1.0, open)
+      : easeOutCubic(clamp(letterRiseOpt, 0, 1));
 
     mEnvFade = fade;
     mEnvOpen = open;
@@ -1714,17 +1739,20 @@ export function createBouquetModel(/* opts = {} */) {
     const sFlap = Math.sin(flapAngle);
     const c32 = colorData32;
 
-    // 1. Bold Glowing Crimson Wax Heart Seal (#ff2850) FIRST (front-most Z!)
+    // 1. Bold Glowing Crimson Wax Heart Seal (#ff2850) with gentle heartbeat pulse once landed
     const sealFade = fade * (1 - smoothstep(0.05, 0.42, open));
     if (sealFade > 0.05) {
+      const sealPulse = (t >= ENVELOPE_END && open < 0.05 && proj.time > 0)
+        ? (0.5 + 0.5 * Math.sin(proj.time * 2.8))
+        : 0;
       const sealDist = flapLen * 0.85;
       const sly = eb.hh - sealDist * cFlap;
-      const slz = eb.cz + 0.028 + sealDist * sFlap * 0.55;
+      const slz = eb.cz + 0.032 + sealDist * sFlap * 0.45;
       const sxW = eb.cx + eb.ux * sly;
       const syW = eb.cy + eb.uy * sly;
 
       const p = projectPoint(sxW, syW, slz);
-      const sealR = Math.max(1.85, 0.048 * p.persp * proj.scale);
+      const sealR = Math.max(1.85, 0.048 * (1 + sealPulse * 0.05) * p.persp * proj.scale);
       const padX = Math.ceil(sealR * proj.invAspect * 1.35) + 1;
       const padY = Math.ceil(sealR * 1.35) + 1;
 
@@ -1746,17 +1774,18 @@ export function createBouquetModel(/* opts = {} */) {
           if (heartVal > 0.08) continue;
 
           const idx = rowOff + px;
-          const z = p.z + 0.016;
+          const z = p.z + 0.018;
           if (z < zBuf[idx]) continue;
 
           const hi = Math.exp(-((hx + 0.36) * (hx + 0.36) + (hy - 0.36) * (hy - 0.36)) * 5.2);
           const rim = smoothstep(-0.18, 0.08, heartVal);
+          const rimGlint = rim * sealPulse * 0.55;
 
           zBuf[idx] = z;
           idBuf[idx] = ID.ENVELOPE;
-          const r = (mix(255, 178, rim) + hi * 36) * sealFade;
-          const g = (mix(40, 10, rim) + hi * 115) * sealFade;
-          const b = (mix(80, 28, rim) + hi * 115) * sealFade;
+          const r = (mix(255, 178, rim) + hi * (36 + sealPulse * 34) + rimGlint * 110) * sealFade;
+          const g = (mix(40, 10, rim) + hi * (115 + sealPulse * 38) + rimGlint * 64) * sealFade;
+          const b = (mix(80, 28, rim) + hi * (115 + sealPulse * 32) + rimGlint * 56) * sealFade;
           const cr = r < 0 ? 0 : r > 255 ? 255 : r | 0;
           const cg = g < 0 ? 0 : g > 255 ? 255 : g | 0;
           const cb = b < 0 ? 0 : b > 255 ? 255 : b | 0;
@@ -1773,13 +1802,15 @@ export function createBouquetModel(/* opts = {} */) {
       }
     }
 
-    // 2. 3D Hinged Triangular Top Flap
+    // 2. 3D Hinged Triangular Top Flap (sits behind emerging letter once opened past 90°)
     const fNU = 3, fNV = 4, fStride = fNV + 1;
     for (let i = 0; i <= fNU; i++) {
       const tv = i / fNU;
       const dist = tv * flapLen;
       const ly = eb.hh - dist * cFlap;
-      const lz = eb.cz + (cFlap >= 0 ? 0.014 : 0.002) + dist * sFlap * 0.55;
+      const lz = cFlap >= 0
+        ? eb.cz + 0.020 + dist * sFlap * 0.45
+        : eb.cz + 0.004 + dist * sFlap * 0.12;
       const halfSpan = eb.hw * (1 - tv * 0.96);
 
       for (let j = 0; j <= fNV; j++) {
@@ -1796,24 +1827,25 @@ export function createBouquetModel(/* opts = {} */) {
     mEnvInner = open > 0.52 ? 1 : 0;
     rasterGrid(fNU, fNV, ID.ENVELOPE, MAT_ENV_FLAP);
 
-    // 3. Peeking Ivory Letter Sheet
-    const letterRise = smoothstep(0.16, 1.0, open);
+    // 3. Rising Ivory Letter Sheet (tucked inside pocket below +hh, rises cleanly above flap)
     if (letterRise > 0.02) {
-      const lNU = 3, lNV = 3, lStride = lNV + 1;
+      const lNU = 4, lNV = 3, lStride = lNV + 1;
       const lHW = eb.hw * 0.84;
-      const lBottom = eb.hh * 0.15;
-      const lTop = eb.hh * (0.85 + 1.22 * letterRise);
+      const lBottom = eb.hh * (0.15 + 0.35 * letterRise);
+      const lTop = eb.hh * (0.85 + 2.35 * letterRise);
 
       for (let i = 0; i <= lNU; i++) {
         const tv = i / lNU;
         const ly = mix(lBottom, lTop, tv);
+        const aboveRim = clamp((ly - eb.hh) / eb.hh, 0, 1);
+        const lz = eb.cz + 0.010 + 0.036 * aboveRim;
         for (let j = 0; j <= lNV; j++) {
           const tu = (j / lNV) * 2 - 1;
           const idx = i * lStride + j;
           const lx = tu * lHW;
           vWx[idx] = eb.cx + eb.rx * lx + eb.ux * ly;
           vWy[idx] = eb.cy + eb.ry * lx + eb.uy * ly;
-          vWz[idx] = eb.cz + 0.008;
+          vWz[idx] = lz;
           vU[idx] = tu;
           vV[idx] = tv;
         }
@@ -1832,7 +1864,7 @@ export function createBouquetModel(/* opts = {} */) {
         const ly = v * eb.hh;
         vWx[idx] = eb.cx + eb.rx * lx + eb.ux * ly;
         vWy[idx] = eb.cy + eb.ry * lx + eb.uy * ly;
-        vWz[idx] = eb.cz;
+        vWz[idx] = eb.cz + 0.016;
         vU[idx] = u;
         vV[idx] = v;
       }
@@ -1851,12 +1883,15 @@ export function createBouquetModel(/* opts = {} */) {
 
     const t = clamp(opts.t === undefined ? BLOOM_DURATION : opts.t, 0, BLOOM_DURATION);
     const envelopeOpen = clamp(opts.envelopeOpen || 0, 0, 1);
+    const letterRise = opts.letterRise === undefined
+      ? undefined
+      : clamp(opts.letterRise, 0, 1);
 
     setupProjection(c, r, opts);
     ensureBuffers(colorCtx, idCtx, c, r);
 
     // Front-to-back draw order maximizes Early-Z pixel rejection (< 4ms even at 300x145!)
-    renderEnvelope(t, envelopeOpen);
+    renderEnvelope(t, envelopeOpen, letterRise);
     for (let i = 0; i < LILY_DRAW_ORDER.length; i++) {
       renderLily(LILY_DRAW_ORDER[i], t);
     }

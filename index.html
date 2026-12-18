@@ -5,6 +5,21 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <meta name="theme-color" content="#000000">
   <title>For You — Pink Oriental Lilies</title>
+  <meta name="description" content="A blooming dense-ASCII bouquet of pink oriental lilies wrapped in violet paper, with an interactive tucked letter.">
+
+  <!-- Open Graph / Messenger / iMessage / Twitter link preview -->
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://oldjoninn.github.io/for-you/">
+  <meta property="og:title" content="For My Love — Pink Oriental Lilies">
+  <meta property="og:description" content="Pink oriental lilies wrapped in violet &amp; a letter tucked inside — tap to bloom.">
+  <meta property="og:image" content="https://oldjoninn.github.io/for-you/og-image.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="For My Love — Pink Oriental Lilies">
+  <meta name="twitter:description" content="Pink oriental lilies wrapped in violet &amp; a letter tucked inside — tap to bloom.">
+  <meta name="twitter:image" content="https://oldjoninn.github.io/for-you/og-image.png">
+
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='30' fill='%23000000'/%3E%3Cpath d='M32 10c5 8 7 15 0 22-7-7-5-14 0-22zm0 44c-5-8-7-15 0-22 7 7 5 14 0 22zM10 32c8-5 15-7 22 0-7 7-14 5-22 0zm44 0c-8 5-15 7-22 0 7-7 14-5 22 0z' fill='%23ff7eb3'/%3E%3Ccircle cx='32' cy='32' r='4.5' fill='%23ffd27d'/%3E%3C/svg%3E">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -12,6 +27,20 @@
   <link rel="stylesheet" href="./styles.css">
 </head>
 <body>
+  <div id="intro-overlay" class="intro-overlay" role="dialog" aria-modal="true" aria-labelledby="intro-title">
+    <div class="intro-content">
+      <svg class="intro-lily-crest" viewBox="0 0 64 64" width="44" height="44" aria-hidden="true">
+        <path d="M32 7c5 9 7 16 0 23-7-7-5-14 0-23zm0 50c-5-9-7-16 0-23 7 7 5 14 0 23zM7 32c9-5 16-7 23 0-7 7-14 5-23 0zm50 0c-9 5-16 7-23 0 7-7 14-5 23 0z" fill="none" stroke="rgba(255, 165, 206, 0.72)" stroke-width="1.35"/>
+        <path d="M15 15c8 3 13 8 15 15-7-2-12-7-15-15zm34 34c-8-3-13-8-15-15 7 2 12 7 15 15zM49 15c-3 8-8 13-15 15 2-7 7-12 15-15zM15 49c3-8 8-13 15-15-2 7-7 12-15 15z" fill="none" stroke="rgba(255, 126, 179, 0.42)" stroke-width="1.15"/>
+        <circle cx="32" cy="32" r="2.8" fill="#ffd27d"/>
+      </svg>
+      <p id="intro-eyebrow" class="intro-eyebrow">A Little Garden, Just For You</p>
+      <h2 id="intro-title" class="intro-title">For My Love</h2>
+      <p id="intro-note" class="intro-note">Pink oriental lilies wrapped in violet &amp; a letter tucked inside</p>
+      <button id="start-bloom-btn" type="button" class="intro-bloom-btn">Tap to bloom</button>
+    </div>
+  </div>
+
   <main class="bouquet-stage">
     <canvas
       id="bouquet-canvas"
@@ -29,6 +58,8 @@
   </header>
 
   <div id="bloom-whisper" class="bloom-whisper" role="status" aria-live="polite"></div>
+
+  <p id="bloom-caption" class="bloom-caption" aria-live="polite"></p>
 
   <nav class="bottom-bar" aria-label="Bouquet controls">
     <button id="bloom-again-btn" type="button" class="control-pill">
@@ -51,17 +82,29 @@
   <div id="letter-backdrop" class="letter-backdrop" hidden>
     <article id="letter-modal" class="letter-modal" role="dialog" aria-modal="true" aria-labelledby="letter-greeting">
       <div class="letter-topbar">
-        <span id="letter-occasion" class="letter-occasion"></span>
+        <div class="letter-meta">
+          <span id="letter-occasion" class="letter-occasion"></span>
+          <span id="letter-date" class="letter-date"></span>
+        </div>
         <button id="letter-close-btn" type="button" class="letter-close-btn" aria-label="Close letter">Close ✕</button>
       </div>
 
       <pre id="letter-frame-top" class="ascii-frame" aria-hidden="true"></pre>
       <h2 id="letter-greeting" class="letter-greeting"></h2>
+      <figure id="letter-photo-wrap" class="letter-photo-wrap" hidden>
+        <img id="letter-photo" class="letter-photo" alt="">
+        <figcaption id="letter-photo-caption" class="letter-photo-caption"></figcaption>
+      </figure>
       <div id="letter-body" class="letter-body"></div>
       <p id="letter-closing" class="letter-closing"></p>
       <p id="letter-signature" class="letter-signature"></p>
       <p id="letter-postscript" class="letter-postscript"></p>
       <pre id="letter-frame-bottom" class="ascii-frame" aria-hidden="true"></pre>
+      <div id="letter-nav" class="letter-nav" hidden>
+        <button id="letter-prev-btn" type="button" class="letter-nav-btn">← Earlier</button>
+        <span id="letter-counter" class="letter-counter"></span>
+        <button id="letter-next-btn" type="button" class="letter-nav-btn">Later →</button>
+      </div>
       <p class="letter-tap-hint">Tap letter to reveal all · Esc or Close to tuck back</p>
     </article>
   </div>

@@ -56,6 +56,122 @@ body {
 }
 
 /* ==========================================================================
+   Opening Entrance Overlay ("Tap to bloom")
+   ========================================================================== */
+.intro-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: var(--bg-void);
+  cursor: pointer;
+  opacity: 1;
+  visibility: visible;
+  transition: opacity 0.55s ease, visibility 0.55s ease;
+}
+
+.intro-overlay[hidden] {
+  display: none;
+}
+
+.intro-overlay.is-dismissed {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.intro-content {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  max-width: 440px;
+}
+
+.intro-lily-crest {
+  margin-bottom: 14px;
+  opacity: 0.92;
+  filter: drop-shadow(0 0 18px rgba(255, 126, 179, 0.24));
+}
+
+.intro-eyebrow {
+  margin: 0 0 6px;
+  font-family: var(--font-sans);
+  font-size: 0.66rem;
+  font-weight: 500;
+  letter-spacing: 0.26em;
+  text-transform: uppercase;
+  color: rgba(244, 167, 193, 0.78);
+}
+
+.intro-title {
+  margin: 0;
+  font-family: var(--font-serif);
+  font-weight: 500;
+  font-size: clamp(2.1rem, 6vw, 3rem);
+  line-height: 1.06;
+  letter-spacing: 0.02em;
+  color: var(--ink-ivory);
+  text-shadow: 0 0 28px rgba(255, 126, 179, 0.16);
+}
+
+.intro-note {
+  margin: 8px 0 24px;
+  font-family: var(--font-serif);
+  font-style: italic;
+  font-size: clamp(0.96rem, 2.4vw, 1.12rem);
+  line-height: 1.35;
+  color: rgba(235, 212, 223, 0.74);
+  text-wrap: balance;
+}
+
+.intro-bloom-btn {
+  appearance: none;
+  border: 1px solid rgba(244, 167, 193, 0.42);
+  background: rgba(16, 10, 20, 0.92);
+  color: var(--ink-ivory);
+  font-family: var(--font-sans);
+  font-size: 0.82rem;
+  font-weight: 500;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  padding: 11px 26px;
+  border-radius: 999px;
+  cursor: pointer;
+  box-shadow:
+    0 10px 30px rgba(0, 0, 0, 0.85),
+    0 0 22px rgba(255, 126, 179, 0.16),
+    inset 0 1px 0 rgba(255, 241, 230, 0.1);
+  transition: transform 0.22s ease, border-color 0.22s ease, background 0.22s ease, box-shadow 0.22s ease;
+}
+
+.intro-bloom-btn:hover {
+  transform: translateY(-1px);
+  border-color: rgba(255, 210, 125, 0.6);
+  background: rgba(26, 14, 32, 0.96);
+  box-shadow:
+    0 14px 34px rgba(0, 0, 0, 0.9),
+    0 0 28px rgba(255, 126, 179, 0.26);
+}
+
+.intro-bloom-btn:focus-visible {
+  outline: 2px solid var(--gold-accent);
+  outline-offset: 3px;
+}
+
+/* Clean poster framing when capturing ?og=1 Open Graph card */
+body.is-og-capture .intro-overlay,
+body.is-og-capture .bottom-bar,
+body.is-og-capture .music-dock,
+body.is-og-capture .bloom-caption,
+body.is-og-capture .bloom-whisper {
+  display: none !important;
+}
+
+/* ==========================================================================
    Full-Viewport Interactive Dense-ASCII Bouquet Canvas
    ========================================================================== */
 .bouquet-stage {
@@ -181,9 +297,57 @@ body {
   transform: translate(-50%, 0);
 }
 
+.bloom-whisper.is-celebration {
+  border-color: rgba(255, 210, 125, 0.56);
+  color: #fff3e4;
+  box-shadow:
+    0 12px 34px rgba(0, 0, 0, 0.88),
+    0 0 26px rgba(255, 165, 206, 0.28);
+}
+
 .bloom-whisper:empty {
   opacity: 0;
   visibility: hidden;
+}
+
+/* ==========================================================================
+   Dynamic Blooming Caption
+   ========================================================================== */
+.bloom-caption {
+  position: fixed;
+  left: 50%;
+  bottom: calc(max(16px, env(safe-area-inset-bottom)) + 48px);
+  transform: translate(-50%, 4px);
+  z-index: 20;
+  margin: 0;
+  width: max-content;
+  max-width: calc(100vw - 32px);
+  font-family: var(--font-serif);
+  font-style: italic;
+  font-size: clamp(0.84rem, 1.5vw, 0.96rem);
+  letter-spacing: 0.02em;
+  color: rgba(235, 212, 223, 0.68);
+  text-align: center;
+  text-shadow: 0 1px 12px rgba(0, 0, 0, 0.98);
+  pointer-events: none;
+  user-select: none;
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 0.15s ease, transform 0.15s ease, visibility 0.15s ease;
+}
+
+.bloom-caption.is-visible {
+  opacity: 1;
+  visibility: visible;
+  transform: translate(-50%, 0);
+  transition: opacity 0.45s ease, transform 0.45s ease, visibility 0.45s ease;
+}
+
+.bloom-caption:empty,
+body:has(.bloom-whisper.is-visible) .bloom-caption {
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 0.12s ease, transform 0.12s ease, visibility 0.12s ease;
 }
 
 /* ==========================================================================
@@ -478,6 +642,14 @@ body {
   margin-bottom: 6px;
 }
 
+.letter-meta {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  min-width: 0;
+}
+
 .letter-occasion {
   font-family: var(--font-sans);
   font-size: 0.72rem;
@@ -486,6 +658,17 @@ body {
   text-transform: uppercase;
   color: var(--gold-accent);
   opacity: 0.92;
+}
+
+.letter-date {
+  font-family: var(--font-serif);
+  font-style: italic;
+  font-size: 0.88rem;
+  color: var(--ink-muted);
+}
+
+.letter-date:empty {
+  display: none;
 }
 
 .letter-close-btn {
@@ -499,6 +682,7 @@ body {
   padding: 6px 12px;
   border-radius: 999px;
   cursor: pointer;
+  flex-shrink: 0;
   transition: background 0.2s ease, border-color 0.2s ease, color 0.2s ease;
 }
 
@@ -537,6 +721,41 @@ body {
   font-weight: 500;
   color: #ffe3ee;
   line-height: 1.18;
+}
+
+.letter-photo-wrap {
+  margin: 6px auto 14px;
+  padding: 8px 8px 10px;
+  width: min(100%, 300px);
+  border-radius: 10px;
+  background: rgba(255, 244, 238, 0.04);
+  border: 1px solid rgba(244, 167, 193, 0.22);
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.55);
+  text-align: center;
+}
+
+.letter-photo-wrap[hidden] {
+  display: none;
+}
+
+.letter-photo {
+  display: block;
+  width: 100%;
+  max-height: 190px;
+  object-fit: cover;
+  border-radius: 6px;
+}
+
+.letter-photo-caption {
+  margin-top: 7px;
+  font-family: var(--font-serif);
+  font-style: italic;
+  font-size: 0.9rem;
+  color: var(--ink-blush);
+}
+
+.letter-photo-caption:empty {
+  display: none;
 }
 
 .letter-body {
@@ -592,6 +811,51 @@ body {
   display: none;
 }
 
+.letter-nav {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  margin: 8px 0 4px;
+}
+
+.letter-nav[hidden] {
+  display: none;
+}
+
+.letter-nav-btn {
+  appearance: none;
+  border: 1px solid rgba(244, 167, 193, 0.24);
+  background: rgba(255, 241, 230, 0.04);
+  color: var(--ink-blush);
+  font-family: var(--font-sans);
+  font-size: 0.72rem;
+  font-weight: 500;
+  letter-spacing: 0.04em;
+  padding: 5px 11px;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: background 0.2s ease, border-color 0.2s ease, color 0.2s ease;
+}
+
+.letter-nav-btn:hover {
+  background: rgba(244, 167, 193, 0.14);
+  border-color: rgba(244, 167, 193, 0.48);
+  color: var(--ink-ivory);
+}
+
+.letter-nav-btn:focus-visible {
+  outline: 2px solid var(--gold-accent);
+  outline-offset: 2px;
+}
+
+.letter-counter {
+  font-family: var(--font-sans);
+  font-size: 0.72rem;
+  color: var(--ink-soft);
+  letter-spacing: 0.08em;
+}
+
 .letter-tap-hint {
   margin: 4px 0 0;
   text-align: center;
@@ -618,6 +882,11 @@ body {
     font-size: 0.9rem;
   }
 
+  .bloom-caption {
+    bottom: calc(max(12px, env(safe-area-inset-bottom)) + 94px);
+    font-size: 0.84rem;
+  }
+
   .bottom-bar {
     bottom: calc(max(12px, env(safe-area-inset-bottom)) + 44px);
     gap: 8px;
@@ -627,7 +896,8 @@ body {
     bottom: max(14px, env(safe-area-inset-bottom));
   }
 
-  body:has(#music-dock[hidden]) .bloom-whisper {
+  body:has(#music-dock[hidden]) .bloom-whisper,
+  body:has(#music-dock[hidden]) .bloom-caption {
     bottom: calc(max(14px, env(safe-area-inset-bottom)) + 48px);
   }
 
@@ -673,16 +943,21 @@ body {
     transform: translateY(0) scale(1);
   }
 
+  .intro-overlay,
+  .intro-bloom-btn,
   .letter-line,
   .bloom-whisper,
+  .bloom-caption,
   .control-pill,
   .control-icon,
   .music-toggle-btn,
   .letter-close-btn,
+  .letter-nav-btn,
   .letter-backdrop {
     transition: none;
   }
 
+  .intro-bloom-btn:hover,
   .control-pill:hover,
   .music-toggle-btn:hover,
   #bloom-again-btn:hover .control-icon {
