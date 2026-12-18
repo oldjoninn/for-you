@@ -1,6 +1,6 @@
 # For You — Blooming Dense-ASCII Stargazer Lily Bouquet
 
-A full-screen web keepsake on pure black (`#000000`): a **blooming dense-ASCII bouquet** of 5 open Stargazer pink oriental lilies and 3 closed buds, wrapped in pleated purple paper with a rose-pink satin ribbon and a pulsing wax-sealed cream envelope tucked at the waist—complete with a **"Tap to bloom" entrance**, **Messenger/iMessage Open Graph preview card**, **swipe-to-rustle breeze wave**, **drifting ASCII stardust**, **all-5-whispers Easter egg**, **keepsake photo/multi-note letter modal**, and a collapsible Spotify/YouTube music dock.
+A full-screen web keepsake on pure black (`#000000`): a **blooming dense-ASCII bouquet** of 7 open Stargazer pink oriental lilies and 4 closed buds, wrapped in a pleated purple paper cone with a rose-pink satin ribbon and a pulsing wax-sealed cream envelope tucked at the waist—complete with a **"Tap to bloom" entrance**, **Messenger/iMessage Open Graph preview card**, **swipe-to-turn 360° view**, **drifting ASCII stardust**, **all-5-whispers Easter egg**, **keepsake photo/multi-note letter modal**, and a collapsible Spotify/YouTube music dock.
 
 **Live site:** https://oldjoninn.github.io/for-you/
 
@@ -18,7 +18,7 @@ Everything personal lives in [`config.js`](./config.js) at the repository root�
   4. **Stamens:** Arching filaments and glowing orange-gold anthers extend out of each opened throat.
   5. **Envelope:** The cream envelope fades in at the ribbon waist with a gently pulsing crimson wax heart seal.
   6. **Living idle:** Gentle breeze sway, subtle 3D pointer parallax, delicate drifting ASCII stardust, and subtle character shimmer continue smoothly.
-- **Swipe-to-rustle breeze wave:** Swiping across the bouquet on touchscreens or dragging with a mouse bends the stems and petals smoothly in the swipe direction with a trailing wave of shimmering ASCII ripples.
+- **Swipe to turn 360°:** Dragging sideways (touch or mouse) turns the bouquet all the way around with flick inertia; vertical drags tilt it up to about 15°, the left/right arrow keys turn it in 15° steps, and after about 4 s idle it slowly turns on its own. Fast drags still rustle the stems with a light breeze. Opening the letter eases it back to the front first. Reduced-motion users keep manual drag but get no inertia or auto-turn.
 - **Tap-to-ripple whispers & Easter egg:**
   - Tapping any of the **5 open lilies** triggers a radial character scatter-and-re-form ripple and shows that flower's whisper from `config.js`.
   - Tapping any of the **3 closed buds** reveals `budWhisper`.
@@ -36,7 +36,7 @@ Built with **Vite** and **Vanilla JavaScript** with **zero runtime dependencies*
 
 - [`src/bouquetModel.js`](./src/bouquetModel.js) — 3D-projected, Z-buffered botanical bouquet engine rendering stems, leaves, folded purple paper, ribbon, 5 veined Stargazer lilies, 3 buds, and the pulsing wax-sealed envelope + rising mini-sheet into a cell-resolution color + part-ID buffer.
 - [`src/asciiRenderer.js`](./src/asciiRenderer.js) — Dense ASCII point-cloud renderer converting each cell into crisp tiny colored monospace characters on pure `#000000` black via a single-draw-call WebGL shader (including drifting stardust and celebration shower) with an automatic Canvas2D fallback.
-- [`src/main.js`](./src/main.js) — Connects the intro entrance, animation loop, swipe-to-rustle spring, pointer parallax/hover/tap interactions, 5-whisper Easter egg, keepsake letter modal, **Bloom again** control, and Spotify/YouTube music dock.
+- [`src/main.js`](./src/main.js) — Connects the intro entrance, animation loop, swipe-to-turn rotation (inertia, auto-turn, ease-to-front), breeze spring, pointer parallax/hover/tap interactions, 5-whisper Easter egg, keepsake letter modal, **Bloom again** control, and Spotify/YouTube music dock.
 - [`vite.config.js`](./vite.config.js) — Keeps root [`config.js`](./config.js) unbundled, serves it live during development, and copies it verbatim into `dist/config.js` on build.
 - [`scripts/deploy-gh-pages.mjs`](./scripts/deploy-gh-pages.mjs) — One-command static deployment script building `dist/` and publishing to the `gh-pages` branch.
 

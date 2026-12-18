@@ -1,5 +1,5 @@
 import '../bouquet.js';
-import { createBouquetModel, BLOOM_DURATION, ID } from './bouquetModel.js';
+import { createBouquetModel, BLOOM_DURATION, ID, LILY_TOTAL } from './bouquetModel.js';
 import { createAsciiRenderer } from './asciiRenderer.js';
 
 const config = window.BOUQUET_CONFIG || {};
@@ -16,6 +16,23 @@ const ENVELOPE_CLOSE_MS = 300;
 const INTRO_DISMISS_MS = 560;
 const MAX_FRAME_DT = 0.05;
 const CLICK_DRAG_THRESHOLD_PX = 16;
+
+// swipe to turn tuning
+const TWO_PI = Math.PI * 2;
+const DRAG_WIDTHS_PER_TURN = 1.5; // canvas widths of horizontal drag for one full turn
+const PITCH_PER_HEIGHT = 0.9; // radians of pitch per canvas height of vertical drag
+const PITCH_LIMIT = 0.26; // about 15 degrees either way
+const PITCH_RETURN_RATE = 1.4; // how fast pitch settles back to level after release
+const INERTIA_FRICTION = 2.6; // exponential spin decay per second after a flick
+const MAX_SPIN_SPEED = 10; // radians per second cap for flicks
+const FLICK_HOLD_MS = 90; // holding still this long before release cancels the flick
+const AUTO_ROTATE_IDLE_MS = 4000; // idle time before the slow showcase turn starts
+const AUTO_ROTATE_SPEED = TWO_PI / 20; // one turn every 20 seconds
+const AUTO_ROTATE_RAMP_S = 1.6; // seconds for auto turn to ease up to full speed
+const FRONT_EASE_MS = 600; // ease back to the front before the letter opens
+const BREEZE_DRAG_SPEED = 1.1; // px per ms a drag must exceed before it rustles the breeze
+const BREEZE_DRAG_GAIN = 0.16; // breeze strength from the speed above that threshold
+const TURN_HINT_KEY = 'for-you-turn-hint-seen';
 
 const urlParams = typeof window !== 'undefined' && window.location
   ? new URLSearchParams(window.location.search)
@@ -45,6 +62,7 @@ const heroSubtitle = document.getElementById('hero-subtitle');
 const bouquetCanvas = document.getElementById('bouquet-canvas');
 const bloomWhisper = document.getElementById('bloom-whisper');
 const bloomCaption = document.getElementById('bloom-caption');
+const turnHint = document.getElementById('turn-hint');
 const bloomAgainBtn = document.getElementById('bloom-again-btn');
 const openLetterBtn = document.getElementById('open-letter-btn');
 
@@ -99,8 +117,19 @@ let breezeY = 0;
 let breezeVx = 0;
 let breezeVy = 0;
 let isPointerDown = false;
-let prevSwipePointer = null;
 let lastSwipeRippleTime = 0;
+
+// 360 turn state rotationY is unbounded
+let rotationY = 0;
+let rotationX = 0;
+let spinVelocity = 0;
+let idleMs = 0;
+let autoBlend = 0;
+let isDragging = false;
+let dragStart = null;
+let lastDragMove = null;
+let frontTween = null;
+let hasTurned = readTurnHintSeen();
 
 let envelopeOpen = 0;
 let letterRise = 0;
@@ -133,6 +162,14 @@ function wait(ms) {
 
 function clamp(value, min, max) {
   return Math.max(min, Math.min(max, value));
+}
+
+function readTurnHintSeen() {
+  try {
+    return window.localStorage.getItem(TURN_HINT_KEY) === '1';
+  } catch {
+    return false;
+  }
 }
 
 function formatRecipientTitle() {
@@ -364,6 +401,8 @@ function getModelOpts(cellAspect) {
     t: bloomTime,
     time: getRenderTime(),
     cellAspect,
+    rotationY,
+    rotationX,
     parallaxX,
     parallaxY,
     breezeX,
@@ -466,6 +505,140 @@ function stepTween(key, now) {
   }
 }
 
+// ---------------------------------------------------------------------------
+// 3b. swipe to turn rotation inertia auto turn and ease to front
+// ---------------------------------------------------------------------------
+function isRotationLocked() {
+  return isLetterOpen || isAnimating;
+}
+
+function noteInteraction() {
+  idleMs = 0;
+  autoBlend = 0;
+}
+
+function easeInOutCubic(x) {
+  return x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) * 0.5;
+}
+
+// ease to the nearest front facing turn resolves when the bouquet faces the viewer
+function easeRotationToFront(durationMs = FRONT_EASE_MS) {
+  spinVelocity = 0;
+  noteInteraction();
+  if (frontTween) {
+    frontTween.resolve();
+    frontTween = null;
+  }
+  const targetY = Math.round(rotationY / TWO_PI) * TWO_PI;
+  const delta = Math.abs(targetY - rotationY) + Math.abs(rotationX);
+  if (delta < 0.004 || prefersReducedMotion() || isOgMode) {
+    rotationY = targetY;
+    rotationX = 0;
+    renderCurrentFrame();
+    return Promise.resolve();
+  }
+  // tiny offsets settle quicker than a half turn
+  const duration = delta < 0.35 ? durationMs * 0.5 : durationMs;
+  return new Promise((resolve) => {
+    frontTween = {
+      fromY: rotationY,
+      fromX: rotationX,
+      toY: targetY,
+      start: performance.now(),
+      duration,
+      resolve,
+    };
+  });
+}
+
+function stepRotation(dt, now) {
+  if (frontTween) {
+    const p = clamp((now - frontTween.start) / frontTween.duration, 0, 1);
+    const e = easeInOutCubic(p);
+    rotationY = frontTween.fromY + (frontTween.toY - frontTween.fromY) * e;
+    rotationX = frontTween.fromX * (1 - e);
+    if (p >= 1) {
+      const done = frontTween.resolve;
+      frontTween = null;
+      done();
+    }
+    return;
+  }
+
+  if (isRotationLocked()) {
+    spinVelocity = 0;
+    noteInteraction();
+    return;
+  }
+  if (isDragging) {
+    return;
+  }
+
+  // reduced motion keeps manual drag but drops inertia auto turn and pitch drift
+  if (prefersReducedMotion() || isOgMode) {
+    spinVelocity = 0;
+    autoBlend = 0;
+    return;
+  }
+
+  if (spinVelocity !== 0) {
+    rotationY += spinVelocity * dt;
+    spinVelocity *= Math.exp(-INERTIA_FRICTION * dt);
+    if (Math.abs(spinVelocity) < 0.02) {
+      spinVelocity = 0;
+    }
+  }
+
+  if (rotationX !== 0) {
+    rotationX *= Math.exp(-PITCH_RETURN_RATE * dt);
+    if (Math.abs(rotationX) < 0.0005) {
+      rotationX = 0;
+    }
+  }
+
+  // slow showcase turn once the bloom has finished and nobody has touched it
+  if (introDismissed && bloomTime >= BLOOM_DURATION && spinVelocity === 0) {
+    idleMs += dt * 1000;
+    if (idleMs >= AUTO_ROTATE_IDLE_MS) {
+      autoBlend = Math.min(1, autoBlend + dt / AUTO_ROTATE_RAMP_S);
+      rotationY += AUTO_ROTATE_SPEED * autoBlend * dt;
+    }
+  } else if (spinVelocity !== 0) {
+    idleMs = 0;
+  }
+
+  // keep the unbounded angle small so float precision never drifts
+  if (rotationY > 4 * Math.PI || rotationY < -4 * Math.PI) {
+    rotationY %= TWO_PI;
+  }
+}
+
+function updateTurnHint() {
+  if (!turnHint) {
+    return;
+  }
+  const show = !hasTurned &&
+    !isOgMode &&
+    introDismissed &&
+    bloomTime >= BLOOM_DURATION - 0.4 &&
+    !isLetterOpen &&
+    !isAnimating;
+  turnHint.classList.toggle('is-visible', show);
+}
+
+function markTurned() {
+  if (hasTurned) {
+    return;
+  }
+  hasTurned = true;
+  try {
+    window.localStorage.setItem(TURN_HINT_KEY, '1');
+  } catch {
+    // storage may be blocked
+  }
+  updateTurnHint();
+}
+
 function tick(now) {
   const dt = clamp((now - lastFrameTime) / 1000, 0, MAX_FRAME_DT);
   lastFrameTime = now;
@@ -519,9 +692,11 @@ function tick(now) {
     }
   }
 
+  stepRotation(dt, now);
   stepTween('envelopeOpen', now);
   stepTween('letterRise', now);
   updateBloomCaption();
+  updateTurnHint();
   renderCurrentFrame();
 
   rafId = requestAnimationFrame(tick);
@@ -675,6 +850,7 @@ function replayBloom() {
   bloomStarted = true;
   bloomTime = 0;
   explicitBloomReplay = true;
+  easeRotationToFront();
   lastFrameTime = performance.now();
 
   if (renderer) {
@@ -786,6 +962,9 @@ async function openLetter(triggerType) {
     letterBackdrop.classList.remove('is-closing');
     letterModal.classList.remove('is-open', 'is-closing');
 
+    // turn back to the front so the envelope faces the viewer before it opens
+    await easeRotationToFront();
+
     if (prefersReducedMotion()) {
       envelopeOpen = 1;
       letterRise = 1;
@@ -862,6 +1041,7 @@ async function closeLetter() {
     await animateEnvelopeOpen(0, ENVELOPE_CLOSE_MS);
 
     isAnimating = false;
+    noteInteraction();
     restoreTriggerFocus();
   } catch (err) {
     console.error('Failed to close letter:', err);
@@ -999,7 +1179,7 @@ function isInteractiveId(id) {
   if (!model) {
     return false;
   }
-  const isLily = id >= ID.LILY_BASE && id < ID.LILY_BASE + LILY_COUNT;
+  const isLily = id >= ID.LILY_BASE && id < ID.LILY_BASE + LILY_TOTAL;
   const isBud = id === ID.BUD;
   const isEnvelope = id === ID.ENVELOPE && model.isEnvelopeVisible(bloomTime);
   return isLily || isBud || isEnvelope;
@@ -1018,11 +1198,12 @@ function handleCanvasTap(clientX, clientY) {
 
   if (id === ID.ENVELOPE && model.isEnvelopeVisible(bloomTime)) {
     openLetter('envelope');
-  } else if (id >= ID.LILY_BASE && id < ID.LILY_BASE + LILY_COUNT) {
-    const lilyIndex = id - ID.LILY_BASE;
+  } else if (id >= ID.LILY_BASE && id < ID.LILY_BASE + LILY_TOTAL) {
+    // back lilies reuse a front whisper so the easter egg still counts five
+    const whisperIndex = model.getLilyWhisperIndex(id - ID.LILY_BASE);
     renderer.ripple(cell.x, cell.y);
-    showBloomWhisper(lilyIndex);
-    discoveredLilies.add(lilyIndex);
+    showBloomWhisper(whisperIndex);
+    discoveredLilies.add(whisperIndex);
     updateBloomCaption();
 
     if (!celebrationTriggered && discoveredLilies.size === LILY_COUNT) {
@@ -1043,9 +1224,81 @@ function handleCanvasTap(clientX, clientY) {
   }
 }
 
-function resetPointerDrag() {
+function endDrag(allowFlick) {
+  if (isDragging) {
+    const sinceMove = lastDragMove ? performance.now() - lastDragMove.time : Infinity;
+    if (!allowFlick || sinceMove > FLICK_HOLD_MS || prefersReducedMotion()) {
+      spinVelocity = 0;
+    }
+    noteInteraction();
+  }
+  isDragging = false;
   isPointerDown = false;
-  prevSwipePointer = null;
+  dragStart = null;
+  lastDragMove = null;
+  if (bouquetCanvas) {
+    bouquetCanvas.classList.remove('is-dragging');
+  }
+}
+
+function resetPointerDrag() {
+  endDrag(false);
+}
+
+// horizontal drag turns pitch follows vertical drag and fast drags rustle the breeze
+function handleDragMove(e, cell, id) {
+  if (!isPointerDown || !dragStart || isRotationLocked()) {
+    return;
+  }
+  const now = performance.now();
+
+  if (!isDragging) {
+    const moved = Math.hypot(e.clientX - dragStart.x, e.clientY - dragStart.y);
+    if (moved <= CLICK_DRAG_THRESHOLD_PX) {
+      return;
+    }
+    isDragging = true;
+    if (lastPointerDown) {
+      lastPointerDown.dragged = true;
+    }
+    bouquetCanvas.classList.add('is-dragging');
+    try {
+      bouquetCanvas.setPointerCapture(e.pointerId);
+    } catch {
+      // capture is optional
+    }
+    markTurned();
+  }
+
+  const rect = bouquetCanvas.getBoundingClientRect();
+  const w = Math.max(1, rect.width);
+  const h = Math.max(1, rect.height);
+  const dx = e.clientX - lastDragMove.x;
+  const dy = e.clientY - lastDragMove.y;
+  const dtMs = Math.max(8, now - lastDragMove.time);
+
+  const dYaw = (dx / w) * (TWO_PI / DRAG_WIDTHS_PER_TURN);
+  rotationY += dYaw;
+  rotationX = clamp(rotationX + (dy / h) * PITCH_PER_HEIGHT, -PITCH_LIMIT, PITCH_LIMIT);
+
+  // smoothed angular velocity for the flick on release
+  const instVel = clamp(dYaw / (dtMs / 1000), -MAX_SPIN_SPEED, MAX_SPIN_SPEED);
+  spinVelocity = spinVelocity * 0.4 + instVel * 0.6;
+  noteInteraction();
+
+  // breeze only as a light side effect of fast drags
+  const speed = Math.hypot(dx, dy) / dtMs;
+  if (speed > BREEZE_DRAG_SPEED && !prefersReducedMotion()) {
+    const excess = (speed - BREEZE_DRAG_SPEED) / speed;
+    breezeVx = clamp(breezeVx + (dx / dtMs) * BREEZE_DRAG_GAIN * excess, -3.2, 3.2);
+    breezeVy = clamp(breezeVy + (dy / dtMs) * BREEZE_DRAG_GAIN * 0.5 * excess, -2, 2);
+    if (cell && now - lastSwipeRippleTime >= 160 && id !== ID.NONE) {
+      renderer.ripple(cell.x, cell.y);
+      lastSwipeRippleTime = now;
+    }
+  }
+
+  lastDragMove = { x: e.clientX, y: e.clientY, time: now };
 }
 
 function bindCanvasEvents() {
@@ -1066,43 +1319,28 @@ function bindCanvasEvents() {
     updateParallaxFromClient(e.clientX, e.clientY);
 
     const cell = renderer.clientToCell(e.clientX, e.clientY);
-    if (!cell || !Number.isFinite(cell.x) || !Number.isFinite(cell.y)) {
+    const validCell = cell && Number.isFinite(cell.x) && Number.isFinite(cell.y);
+    let id = ID.NONE;
+    if (validCell) {
+      renderer.setHover(cell.x, cell.y);
+      id = renderer.sampleId(cell.x, cell.y);
+      bouquetCanvas.classList.toggle('is-interactive-hover', !isDragging && isInteractiveId(id));
+    } else {
       renderer.setHover(null);
       bouquetCanvas.classList.remove('is-interactive-hover');
-      return;
     }
 
-    renderer.setHover(cell.x, cell.y);
-    const id = renderer.sampleId(cell.x, cell.y);
-    bouquetCanvas.classList.toggle('is-interactive-hover', isInteractiveId(id));
-
-    // Swipe-to-rustle directional breeze spring + trailing ASCII ripple wave
-    if (isPointerDown && prevSwipePointer && !prefersReducedMotion()) {
-      const now = performance.now();
-      const dx = e.clientX - prevSwipePointer.x;
-      const dy = e.clientY - prevSwipePointer.y;
-      const dtMs = Math.max(8, now - prevSwipePointer.time);
-      const dist = Math.hypot(dx, dy);
-
-      if (dist > 3) {
-        breezeVx = clamp(breezeVx + (dx / dtMs) * 0.44, -5.8, 5.8);
-        breezeVy = clamp(breezeVy + (dy / dtMs) * 0.25, -3.5, 3.5);
-
-        if (now - lastSwipeRippleTime >= 140 && id !== ID.NONE) {
-          renderer.ripple(cell.x, cell.y);
-          lastSwipeRippleTime = now;
-        }
-        prevSwipePointer = { x: e.clientX, y: e.clientY, time: now };
-      }
-    }
+    handleDragMove(e, validCell ? cell : null, id);
   });
 
   bouquetCanvas.addEventListener('pointerleave', () => {
     pointerParallaxActive = false;
     targetParallaxX = 0;
     targetParallaxY = 0;
-    lastPointerDown = null;
-    resetPointerDrag();
+    if (!isDragging) {
+      lastPointerDown = null;
+      resetPointerDrag();
+    }
     if (renderer) {
       renderer.setHover(null);
     }
@@ -1126,17 +1364,23 @@ function bindCanvasEvents() {
       return;
     }
     const now = performance.now();
+    // any touch stops the auto turn and catches a spinning bouquet
+    noteInteraction();
+    spinVelocity = 0;
     isPointerDown = true;
-    prevSwipePointer = { x: e.clientX, y: e.clientY, time: now };
+    isDragging = false;
+    dragStart = { x: e.clientX, y: e.clientY };
+    lastDragMove = { x: e.clientX, y: e.clientY, time: now };
     lastPointerDown = {
       x: e.clientX,
       y: e.clientY,
       pointerType: e.pointerType,
+      dragged: false,
     };
   });
 
   window.addEventListener('pointerup', (e) => {
-    resetPointerDrag();
+    endDrag(true);
     if (e.pointerType === 'touch') {
       pointerParallaxActive = false;
       targetParallaxX = 0;
@@ -1157,11 +1401,13 @@ function bindCanvasEvents() {
       const dx = e.clientX - lastPointerDown.x;
       const dy = e.clientY - lastPointerDown.y;
       const dist = Math.hypot(dx, dy);
+      const dragged = lastPointerDown.dragged;
       lastPointerDown = null;
-      if (dist > CLICK_DRAG_THRESHOLD_PX) {
+      if (dragged || dist > CLICK_DRAG_THRESHOLD_PX) {
         return;
       }
     }
+    // hit testing samples the idCtx of the current rotated frame
     handleCanvasTap(e.clientX, e.clientY);
   });
 
@@ -1169,6 +1415,14 @@ function bindCanvasEvents() {
     if (e.key === 'Enter' || e.key === ' ') {
       e.preventDefault();
       openLetter('envelope');
+    } else if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && !isRotationLocked()) {
+      // keyboard turning in fifteen degree steps
+      e.preventDefault();
+      noteInteraction();
+      spinVelocity = 0;
+      rotationY += (e.key === 'ArrowLeft' ? -1 : 1) * (Math.PI / 12);
+      markTurned();
+      renderCurrentFrame();
     }
   });
 
@@ -1301,6 +1555,8 @@ function bindEvents() {
         breezeY = 0;
         breezeVx = 0;
         breezeVy = 0;
+        spinVelocity = 0;
+        autoBlend = 0;
         updateBloomCaption();
         renderCurrentFrame();
       } else {
@@ -1334,7 +1590,18 @@ window.__BOUQUET__ = {
     discoveredCount: discoveredLilies.size,
     breezeX,
     breezeY,
+    rotationY,
+    rotationX,
+    spinVelocity,
+    autoBlend,
   }),
+  setRotation: (y, x = 0) => {
+    rotationY = Number(y) || 0;
+    rotationX = clamp(Number(x) || 0, -PITCH_LIMIT, PITCH_LIMIT);
+    spinVelocity = 0;
+    noteInteraction();
+    renderCurrentFrame();
+  },
   setBloomTime: (t) => {
     introDismissed = true;
     bloomStarted = true;
