@@ -172,6 +172,84 @@ body::before {
   z-index: 0;
 }
 
+/* ==========================================================================
+   3D Neon Bouquet Stage (Active WebGL Mode & 2D Fallback Toggle)
+   ========================================================================== */
+.bouquet-card.is-3d-active,
+.bouquet-card:has(> #bouquet-3d:not([hidden])) {
+  width: min(92vw, 620px);
+  padding: 0;
+  overflow: hidden;
+  border-radius: 24px;
+  background:
+    radial-gradient(ellipse 76% 68% at 50% 48%, rgba(44, 18, 52, 0.34) 0%, rgba(18, 10, 20, 0.88) 70%, var(--bg-velvet-deep) 100%);
+  border: 1px solid rgba(244, 167, 193, 0.14);
+  box-shadow:
+    0 24px 70px rgba(5, 2, 9, 0.72),
+    0 0 64px rgba(155, 111, 224, 0.11),
+    0 0 96px rgba(255, 126, 179, 0.06),
+    inset 0 1px 0 rgba(255, 241, 230, 0.07);
+}
+
+.bouquet-card.is-3d-active::before,
+.bouquet-card:has(> #bouquet-3d:not([hidden]))::before {
+  inset: 6% 10% 10%;
+  background: radial-gradient(circle, rgba(255, 126, 179, 0.08) 0%, rgba(155, 111, 224, 0.05) 48%, transparent 76%);
+}
+
+/* Soft velvet inner vignette so neon bloom melts seamlessly into #120a14 */
+.bouquet-card.is-3d-active::after,
+.bouquet-card:has(> #bouquet-3d:not([hidden]))::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  z-index: 2;
+  box-shadow: inset 0 0 28px 6px rgba(18, 10, 20, 0.62);
+}
+
+.bouquet-card.is-3d-active:has(#bouquet-3d:focus-visible) {
+  outline: 2px solid var(--gold-accent);
+  outline-offset: 3px;
+}
+
+.bouquet-card.is-3d-active #bouquet-canvas,
+.bouquet-card.is-3d-active #rising-letter {
+  display: none;
+}
+
+#bouquet-3d {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  height: clamp(360px, 56dvh, 520px);
+  touch-action: none;
+  cursor: grab;
+  outline: none;
+  display: block;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+#bouquet-3d[hidden] {
+  display: none;
+}
+
+#bouquet-3d.is-dragging {
+  cursor: grabbing;
+}
+
+#bouquet-3d.is-interactive-hover {
+  cursor: pointer;
+}
+
+#bouquet-3d canvas {
+  display: block;
+  width: 100% !important;
+  height: 100% !important;
+}
+
 /* ASCII Bouquet Canvas */
 #bouquet-canvas {
   position: relative;
@@ -765,13 +843,34 @@ body::before {
    ========================================================================== */
 @media (max-width: 600px) {
   .page-shell {
-    padding: 18px 8px 84px;
-    gap: 14px;
+    padding: 16px 8px 84px;
+    gap: 12px;
   }
 
   .bouquet-card {
     padding: 12px 8px;
     border-radius: 16px;
+  }
+
+  .bouquet-card.is-3d-active,
+  .bouquet-card:has(> #bouquet-3d:not([hidden])) {
+    width: min(94vw, 420px);
+    padding: 0;
+    border-radius: 20px;
+  }
+
+  #bouquet-3d {
+    height: clamp(330px, 50dvh, 430px);
+  }
+
+  .stage-actions {
+    gap: 10px;
+  }
+
+  .bouquet-hint {
+    max-width: 340px;
+    padding: 0 6px;
+    line-height: 1.4;
   }
 
   .music-dock {

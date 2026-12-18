@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;1,400;1,500&family=JetBrains+Mono:wght@400;500&family=Plus+Jakarta+Sans:wght@400;500;600&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="./styles.css">
 </head>
 <body>
   <div id="ambient-layer" class="ambient-layer" aria-hidden="true"></div>
@@ -23,6 +23,7 @@
 
     <main id="bouquet-stage" class="bouquet-stage">
       <div id="bouquet-card" class="bouquet-card">
+        <div id="bouquet-3d" class="bouquet-3d" role="img" aria-label="Interactive 3D neon ASCII bouquet of pink oriental lilies in purple wrapping paper. Drag to rotate, tap a lily for a whisper, or click the tucked envelope to open the letter." tabindex="0"></div>
         <pre id="bouquet-canvas" role="img" aria-label="Interactive ASCII bouquet of pink oriental lilies in purple wrapping paper"></pre>
 
         <div id="rising-letter" class="rising-letter" aria-hidden="true">
@@ -37,7 +38,7 @@
       </div>
 
       <div class="stage-actions">
-        <p id="bouquet-hint" class="bouquet-hint">Tap a lily for a whisper · Click the tucked letter to open</p>
+        <p id="bouquet-hint" class="bouquet-hint">Drag to turn · Tap a lily for a whisper · Click the tucked letter to open</p>
         <button id="open-letter-btn" type="button" class="open-letter-btn">Open Letter</button>
       </div>
     </main>
@@ -71,8 +72,7 @@
     </button>
   </aside>
 
-  <script src="config.js"></script>
-  <script src="bouquet.js"></script>
-  <script src="app.js"></script>
+  <script src="./config.js"></script>
+  <script type="module" src="/src/main.js"></script>
 </body>
 </html>
