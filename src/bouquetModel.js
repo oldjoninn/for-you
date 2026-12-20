@@ -1,6 +1,7 @@
 // ============================================================================
-//  3D model of the Stargazer lily bouquet
-//  Draws into the cols x rows colorCtx and idCtx with a per-cell Z-buffer.
+//  3D model of the garden bouquets: stargazer lilies, poinsettias, peonies,
+//  or an empty wrap. Draws into the cols x rows colorCtx and idCtx with a
+//  per-cell Z-buffer.
 // ============================================================================
 
 export const BLOOM_DURATION = 8;
@@ -48,6 +49,84 @@ const MAT_ENV_BODY = 6;
 const MAT_ENV_FLAP = 7;
 const MAT_ENV_LETTER = 8;
 const MAT_BUTTERFLY = 9;
+const MAT_BRACT = 10;
+const MAT_PEONY = 11;
+
+// flowers a bouquet can hold; 'none' is the empty wrap and ribbon
+export const FLOWERS = ['lily', 'poinsettia', 'peony', 'none'];
+
+// Wrapping paper and ribbon colors per occasion. Paper color is
+// base + shade * light + edge * rim + ridge * crease highlight, per channel.
+export const PALETTES = {
+  // birthday: violet paper, hot pink satin
+  violet: {
+    paper: { base: [34, 12, 80], shade: [106, 64, 156], edge: [110, 114, 70], ridge: [66, 56, 44], spec: [24, 20, 22] },
+    tissue: { base: [26, 10, 62], shade: [52, 28, 88], edge: [28, 24, 36] },
+    satin: { base: [186, 22, 104], range: [69, 102, 92], spec: [0, 48, 36] },
+    knot: [248, 62, 152, 255, 194, 228],
+  },
+  // Christmas: deep green paper, red satin
+  christmas: {
+    paper: { base: [10, 46, 28], shade: [36, 136, 74], edge: [140, 70, 116], ridge: [40, 66, 42], spec: [18, 22, 18] },
+    tissue: { base: [6, 30, 16], shade: [22, 70, 38], edge: [24, 30, 24] },
+    satin: { base: [150, 8, 24], range: [100, 46, 46], spec: [0, 40, 30] },
+    knot: [210, 22, 40, 255, 140, 140],
+  },
+  // Valentine's Day: blush paper, ivory satin
+  valentine: {
+    paper: { base: [96, 44, 58], shade: [150, 108, 116], edge: [20, 72, 62], ridge: [20, 34, 30], spec: [16, 14, 14] },
+    tissue: { base: [70, 28, 40], shade: [96, 58, 66], edge: [30, 26, 28] },
+    satin: { base: [188, 172, 150], range: [67, 74, 84], spec: [0, 10, 10] },
+    knot: [246, 232, 210, 255, 252, 244],
+  },
+  // monthsaries: soft periwinkle paper, dusty rose satin
+  monthsary: {
+    paper: { base: [50, 54, 104], shade: [124, 130, 150], edge: [70, 64, 10], ridge: [30, 30, 22], spec: [16, 16, 18] },
+    tissue: { base: [34, 36, 78], shade: [60, 64, 100], edge: [26, 26, 30] },
+    satin: { base: [150, 58, 92], range: [90, 76, 74], spec: [0, 30, 24] },
+    knot: [214, 96, 132, 255, 200, 216],
+  },
+};
+
+// the palette a flower gets when its bouquet names none
+export const DEFAULT_PALETTE = {
+  lily: 'violet',
+  poinsettia: 'christmas',
+  peony: 'valentine',
+  none: 'monthsary',
+};
+
+// what each flower brings besides its heads: buds, butterflies, leaf shade, filler colors
+// filler types are 0 baby's breath, 1 waxflower, 2 statice
+const FLOWER_TRAITS = {
+  lily: {
+    buds: 'ribbed', butterflies: true, leafShade: 1.0,
+    filler: [
+      { rgb: [236, 232, 246], hi: [255, 255, 255], size: 1 },
+      { rgb: [255, 128, 182], hi: [255, 214, 232], size: 1 },
+      { rgb: [150, 92, 232], hi: [222, 196, 255], size: 1 },
+    ],
+  },
+  // white sprigs, red berries and frosted silver around the poinsettias
+  poinsettia: {
+    buds: null, butterflies: false, leafShade: 0.78,
+    filler: [
+      { rgb: [238, 242, 250], hi: [255, 255, 255], size: 1 },
+      { rgb: [190, 16, 34], hi: [255, 112, 112], size: 1.15 },
+      { rgb: [196, 218, 212], hi: [240, 252, 248], size: 0.9 },
+    ],
+  },
+  // white sprigs, ivory waxflower and soft pink statice around the peonies
+  peony: {
+    buds: 'round', butterflies: true, leafShade: 0.92,
+    filler: [
+      { rgb: [238, 236, 246], hi: [255, 255, 255], size: 1 },
+      { rgb: [255, 236, 220], hi: [255, 252, 244], size: 1 },
+      { rgb: [255, 150, 184], hi: [255, 214, 230], size: 1 },
+    ],
+  },
+  none: { buds: null, butterflies: false, leafShade: 1.0, filler: null },
+};
 
 // zoom limits shared with main so the model never renders past them
 export const ZOOM_MIN = 0.6;
@@ -486,6 +565,12 @@ export function createBouquetModel(/* opts = {} */) {
   let mEnvInvRx = 1;
   let mEnvInvRy = 1;
   let mButterHue = 0;
+  let mRing = 0;
+
+  // flower and wrap colors for the frame being drawn, set from render opts
+  let flower = 'lily';
+  let traits = FLOWER_TRAITS.lily;
+  let pal = PALETTES.violet;
 
   const basis = { rx: 1, ry: 0, rz: 0, ux: 0, uy: 1, uz: 0, fx: 0, fy: 0, fz: 1 };
   const proj = {
@@ -645,7 +730,7 @@ export function createBouquetModel(/* opts = {} */) {
     const cosP = proj.cosP, sinP = proj.sinP;
     const scale = proj.scale, invAsp = proj.invAspect;
     const cx0 = proj.centerX, cy0 = proj.centerY;
-    const isPetal = matType === MAT_PETAL;
+    const isPetal = matType === MAT_PETAL || matType === MAT_BRACT || matType === MAT_PEONY;
     const isBud = matType === MAT_BUD;
     // leaves and paper are parametrized with their outer face on the negative normal
     const flipFront = matType === MAT_LEAF || matType === MAT_PAPER;
@@ -903,9 +988,81 @@ export function createBouquetModel(/* opts = {} */) {
               r = r * litFinal + spec * 36;
               g = g * litFinal + spec * 24;
               bb = bb * litFinal + spec * 34;
+            } else if (matType === MAT_BRACT) {
+              // ============================================================
+              //  Poinsettia bract: crimson base, scarlet blade, sunken veins
+              // ============================================================
+              const av = v < 0 ? -v : v;
+              const midrib = (1 / (1 + av * av * 70)) * clamp(u * 4, 0, 1) * (1 - clamp((u - 0.9) * 10, 0, 1));
+              // pinnate side veins angled toward the tip
+              const sv = u * 6.5 - av * 2.6 + mSeed * 0.37;
+              const fr = sv - Math.floor(sv);
+              const side = (fr < 0.14 ? 1 - fr / 0.14 : 0) * clamp((0.86 - av) * 3, 0, 1) * clamp(u * 5, 0, 1);
+              const vein = midrib > side * 0.7 ? midrib : side * 0.7;
+              const k = clamp(u * 2.2, 0, 1);
+              r = 140 + 92 * k + mTint * 20;
+              g = 8 + 22 * k + av * 10;
+              bb = 26 + 16 * k;
+              r *= 1 - 0.26 * vein;
+              g *= 1 - 0.30 * vein;
+              if (back > 0.5) {
+                r = r * 0.80 + 10;
+                g += 8;
+                bb += 10;
+              }
+              if (mBudGreen > 0.01) {
+                const gz = mBudGreen * (0.55 + 0.45 * clamp((0.7 - u) * 2, 0, 1));
+                r += (60 - r) * gz;
+                g += (150 - g) * gz;
+                bb += (70 - bb) * gz;
+              }
+              const litB = clamp(lit * mDepthLit * mOuterDim * (0.72 + 0.28 * clamp(u * 3, 0, 1)), 0.30, 1.22);
+              r = r * litB + spec * 40;
+              g = g * litB + spec * 18;
+              bb = bb * litB + spec * 20;
+            } else if (matType === MAT_PEONY) {
+              // ============================================================
+              //  Peony petal: coral at the heart, blush body, pale ruffled rim
+              // ============================================================
+              const av = v < 0 ? -v : v;
+              const k = clamp(u * 1.6, 0, 1);
+              r = 232 + 23 * k;
+              g = 64 + 66 * k;
+              bb = 108 + 52 * k;
+              const rim = clamp((u - 0.74) * 3.5, 0, 1) * 0.7 + clamp((av - 0.78) * 3, 0, 1) * 0.35;
+              if (rim > 0.01) {
+                const rm = rim > 1 ? 1 : rim;
+                r += (255 - r) * rm;
+                g += (204 - g) * rm;
+                bb += (214 - bb) * rm;
+              }
+              // the inner rings are a deeper coral pink
+              const deep = mRing * 0.6;
+              r += (220 - r) * deep;
+              g += (52 - g) * deep;
+              bb += (100 - bb) * deep;
+              if (back > 0.5) {
+                r += (246 - r) * 0.3;
+                g += (190 - g) * 0.3;
+                bb += (200 - bb) * 0.3;
+              }
+              if (mBudGreen > 0.01) {
+                const gz = mBudGreen * clamp((0.72 - u) * 1.6, 0, 1);
+                r += (96 - r) * gz;
+                g += (168 - g) * gz;
+                bb += (92 - bb) * gz;
+              }
+              const striate = Math.sin(av * 26 + u * 3 + mSeed) * 0.035;
+              const litB = clamp(
+                (lit * 1.12 - 0.08) * mDepthLit * mOuterDim * (0.52 + 0.48 * clamp(u * 2.2, 0, 1)) * (back > 0.5 ? 0.84 : 1) + striate,
+                0.26, 1.20
+              );
+              r = r * litB + spec * 26;
+              g = g * litB + spec * 22;
+              bb = bb * litB + spec * 24;
             } else if (matType === MAT_PAPER) {
               // ============================================================
-              //  Violet wrapping paper
+              //  Wrapping paper in the occasion's palette
               // ============================================================
               const av = v < 0 ? -v : v;
               const pleatVal = w0 * a0 + w1 * a1 + w2 * a2;
@@ -913,7 +1070,7 @@ export function createBouquetModel(/* opts = {} */) {
               const eU = clamp((u - 0.89) * 10.0, 0, 1);
               const edgeBorder = eV > eU ? eV : eU;
 
-              // Crease shading: #2c1059 valleys -> #7d4ce0 -> #d8baff ridges
+              // Crease shading: dark valleys, mid panels, light ridges
               const ridgePos = pleatVal > 0.25 ? (pleatVal - 0.25) * 1.33 : 0;
               const ridgeHi = ridgePos * ridgePos * 0.62;
               const valleyNeg = pleatVal < -0.15 ? (-0.15 - pleatVal) * 1.18 : 0;
@@ -924,20 +1081,22 @@ export function createBouquetModel(/* opts = {} */) {
                 waistDim = 0.56 + 0.44 * (u * 4.17);
               }
               const topFoldHi = mPaperTopBias > 0 && u > 0.82 ? (u - 0.82) * 1.8 : 0;
-              // inside of the cone reads as a deeper shadowed violet
+              // inside of the cone reads as a deeper shadowed tone
               const insideDim = 1 - back * 0.34;
               const shade = clamp((lit * 0.80 * waistDim + ridgeHi - valleyAo + topFoldHi) * insideDim, 0.08, 1.20);
 
               if (mPaperTissue > 0) {
-                r = 26 + 52 * shade + edgeBorder * 28;
-                g = 10 + 28 * shade + edgeBorder * 24;
-                bb = 62 + 88 * shade + edgeBorder * 36;
+                const tp = pal.tissue;
+                r = tp.base[0] + tp.shade[0] * shade + edgeBorder * tp.edge[0];
+                g = tp.base[1] + tp.shade[1] * shade + edgeBorder * tp.edge[1];
+                bb = tp.base[2] + tp.shade[2] * shade + edgeBorder * tp.edge[2];
               } else {
+                const pp = pal.paper;
                 const innerPocketDim = (mPaperTopBias > 0 && u > 0.55) ? (1 - clamp((u - 0.55) * 0.80, 0, 0.32)) : 1.0;
                 const shOuter = shade * innerPocketDim;
-                r = 34 + 106 * shOuter + edgeBorder * 110 + ridgeHi * 66 + spec * 24;
-                g = 12 + 64 * shOuter + edgeBorder * 114 + ridgeHi * 56 + spec * 20;
-                bb = 80 + 156 * shOuter + edgeBorder * 70 + ridgeHi * 44 + spec * 22;
+                r = pp.base[0] + pp.shade[0] * shOuter + edgeBorder * pp.edge[0] + ridgeHi * pp.ridge[0] + spec * pp.spec[0];
+                g = pp.base[1] + pp.shade[1] * shOuter + edgeBorder * pp.edge[1] + ridgeHi * pp.ridge[1] + spec * pp.spec[1];
+                bb = pp.base[2] + pp.shade[2] * shOuter + edgeBorder * pp.edge[2] + ridgeHi * pp.ridge[2] + spec * pp.spec[2];
               }
 
               // Darken the paper just behind the envelope so the cream envelope stands out
@@ -954,7 +1113,7 @@ export function createBouquetModel(/* opts = {} */) {
               }
             } else if (matType === MAT_SATIN) {
               // ============================================================
-              //  Pink satin ribbon and bow (#ff4fa0 -> #ffb8dc)
+              //  Satin ribbon and bow in the occasion's palette
               // ============================================================
               const sv = mSatinMode === 1 ? (u * 2 - 1) : v;
               const av = sv < 0 ? -sv : sv;
@@ -962,9 +1121,10 @@ export function createBouquetModel(/* opts = {} */) {
               const edgeTrim = av > 0.80 ? (av - 0.80) * 0.95 : 0;
               const pinch = mSatinMode === -1 ? (0.50 + 0.50 * (w0 * a0 + w1 * a1 + w2 * a2)) : 1.0;
               const sh = clamp((lit * 0.78 + sheen + edgeTrim) * pinch, 0.24, 1.15);
-              r = 186 + 69 * sh;
-              g = 22 + 102 * sh + spec * 48;
-              bb = 104 + 92 * sh + spec * 36;
+              const sp = pal.satin;
+              r = sp.base[0] + sp.range[0] * sh + spec * sp.spec[0];
+              g = sp.base[1] + sp.range[1] * sh + spec * sp.spec[1];
+              bb = sp.base[2] + sp.range[2] * sh + spec * sp.spec[2];
             } else if (matType === MAT_LEAF) {
               // ============================================================
               //  Lance leaf with a lighter mid-vein
@@ -1303,7 +1463,8 @@ export function createBouquetModel(/* opts = {} */) {
     }
 
     // b bud stems
-    for (let i = 0; i < BUDS.length; i++) {
+    const budCount = traits.buds ? BUDS.length : 0;
+    for (let i = 0; i < budCount; i++) {
       const b = BUDS[i];
       const prog = easeOutCubic(clamp((t - b.stemDelay) / 1.90, 0, 1));
       if (prog <= 0.01) continue;
@@ -1369,7 +1530,7 @@ export function createBouquetModel(/* opts = {} */) {
         }
       }
 
-      mLeafShade = lf.dark ? 0.58 : 1.0;
+      mLeafShade = (lf.dark ? 0.58 : 1.0) * traits.leafShade;
       rasterGrid(NU, NV, ID.STEM, MAT_LEAF);
     }
   }
@@ -1421,7 +1582,6 @@ export function createBouquetModel(/* opts = {} */) {
     mPaperWaist = 0;
     mPaperTissue = 0;
     mPaperTopBias = 1;
-    setEnvelopeHalo(t);
 
     for (let p = 0; p < CONE_PANELS; p++) {
       const thetaC = (p + 0.5) * (TWO_PI / CONE_PANELS);
@@ -1512,19 +1672,20 @@ export function createBouquetModel(/* opts = {} */) {
     const frontProg = easeOutCubic(clamp((t - 1.15) / 1.75, 0, 1));
     if (frontProg <= 0.02) return;
 
-    // rose-pink satin ring, teardrop bow and hanging tails
+    // satin ring, teardrop bow and hanging tails
     const ribProg = easeOutCubic(clamp((t - 1.85) / 1.35, 0, 1));
     if (ribProg <= 0.02) return;
 
     const bowProg = easeOutBack(clamp((ribProg - 0.18) / 0.72, 0, 1));
     if (bowProg > 0.02) {
       const kSw = evalSway(-0.48, 0.6, 0.30);
+      const kn = pal.knot;
       stampEllipsoid(
         kSw.dx, -0.48 + kSw.dy, BOW_Z + 0.040 + kSw.dz,
         0.042 * bowProg, 0.035 * bowProg, 0,
         ID.WRAP,
-        248, 62, 152,
-        255, 194, 228
+        kn[0], kn[1], kn[2],
+        kn[3], kn[4], kn[5]
       );
 
       mSatinMode = -1;
@@ -1632,6 +1793,7 @@ export function createBouquetModel(/* opts = {} */) {
   const fTip = { x: 0, y: 0, z: 0 };
 
   function renderFillers(t) {
+    if (!traits.filler) return;
     for (let k = 0; k < FILLERS.length; k++) {
       const f = FILLERS[k];
       const stemProg = easeOutCubic(clamp((t - 0.55 - k * 0.03) / 1.9, 0, 1));
@@ -1676,10 +1838,11 @@ export function createBouquetModel(/* opts = {} */) {
         );
       }
 
-      const c = look.rgb, h = look.hi;
+      const tint = traits.filler[f.type];
+      const c = tint.rgb, h = tint.hi;
       for (let i = 0; i < f.florets.length; i++) {
         const fl = f.florets[i];
-        const rad = look.r * fl.s * pop;
+        const rad = look.r * tint.size * fl.s * pop;
         if (rad < 0.002) continue;
         stampEllipsoid(
           tx + fl.x * pop, ty + fl.y * pop, tz + fl.z * pop,
@@ -1723,7 +1886,7 @@ export function createBouquetModel(/* opts = {} */) {
   }
 
   function renderButterflies(opts) {
-    const presenceAll = clamp(Number(opts.butterflies) || 0, 0, 1);
+    const presenceAll = traits.butterflies ? clamp(Number(opts.butterflies) || 0, 0, 1) : 0;
     bfScreen.fill(-1);
     if (presenceAll <= 0.001) return;
     const T = proj.time;
@@ -2020,6 +2183,235 @@ export function createBouquetModel(/* opts = {} */) {
   }
 
   // --------------------------------------------------------------------------
+  //  3b. Poinsettias (same slots and IDs as the lilies)
+  // --------------------------------------------------------------------------
+
+  // three star layers of pointed bracts, the inner ones smaller and offset
+  const BRACT_RINGS = [
+    { n: 5, len: 0.42, wid: 0.19, phi0: 0.30, lift: 0.10, delay: 0.26, dim: 1.00 },
+    { n: 6, len: 0.72, wid: 0.21, phi0: PI / 6, lift: 0.05, delay: 0.12, dim: 0.94 },
+    { n: 6, len: 1.00, wid: 0.22, phi0: 0.00, lift: 0.00, delay: 0.00, dim: 0.84 },
+  ];
+
+  function renderPoinsettia(idx, t) {
+    const f = LILIES[idx];
+    const id = ID.LILY_BASE + idx;
+
+    const budStart = 1.65 + idx * 0.14;
+    const emerge = easeOutCubic(clamp((t - budStart) / 0.95, 0, 1));
+    if (emerge <= 0.02) return;
+
+    const rawBloom = clamp((t - f.bloomStart) / f.bloomDur, 0, 1);
+    const bloomEase = easeOutCubic(rawBloom);
+
+    const sw = evalSway(f.y, f.phase, 1.0);
+    const swayYaw = proj.swayFade * Math.sin(proj.time * 1.15 + f.phase) * 0.042;
+    const swayPitch = proj.swayFade * Math.cos(proj.time * 0.95 + f.phase * 1.4) * 0.030;
+    buildBasis(f.yaw + swayYaw, f.pitch + swayPitch, f.roll, basis);
+
+    const cx = f.x + sw.dx;
+    const cy = f.y + sw.dy;
+    const cz = f.z + sw.dz;
+    const L = f.radius * 1.04 * (0.48 + 0.52 * emerge) * (0.76 + 0.24 * bloomEase);
+
+    // cyathia: a tight cluster of yellow-green beads with red lips at the center
+    const coreProg = easeOutBack(clamp((rawBloom - 0.30) / 0.60, 0, 1));
+    if (coreProg > 0.04) {
+      for (let k = 0; k < 7; k++) {
+        const ang = k * (TWO_PI / 6) + f.seed;
+        const rr = k === 6 ? 0 : L * 0.085;
+        const ca = Math.cos(ang), sa = Math.sin(ang);
+        const ff = L * (k === 6 ? 0.13 : 0.10);
+        const px = cx + (basis.rx * ca + basis.ux * sa) * rr + basis.fx * ff;
+        const py = cy + (basis.ry * ca + basis.uy * sa) * rr + basis.fy * ff;
+        const pz = cz + (basis.rz * ca + basis.uz * sa) * rr + basis.fz * ff;
+        const rad = L * 0.042 * coreProg;
+        stampEllipsoid(
+          px + basis.fx * rad * 0.7, py + basis.fy * rad * 0.7, pz + basis.fz * rad * 0.7,
+          rad * 0.45, rad * 0.45, 0, id,
+          210, 30, 28, 255, 120, 70
+        );
+        stampEllipsoid(px, py, pz, rad, rad, 0, id, 120, 160, 34, 236, 226, 92);
+      }
+    }
+
+    const NU = 7, NV = 4, stride = NV + 1;
+    mTint = f.tint;
+    mDepthLit = f.depthLit;
+
+    for (let ring = 0; ring < BRACT_RINGS.length; ring++) {
+      const R = BRACT_RINGS[ring];
+      const open = easeOutCubic(clamp((rawBloom - R.delay) / (1 - R.delay), 0, 1));
+      const len = L * R.len;
+      mOuterDim = R.dim;
+
+      for (let k = 0; k < R.n; k++) {
+        const phi = R.phi0 + k * (TWO_PI / R.n) + f.seed * 0.1;
+        const cPhi = Math.cos(phi), sPhi = Math.sin(phi);
+        const pdx = basis.rx * cPhi + basis.ux * sPhi;
+        const pdy = basis.ry * cPhi + basis.uy * sPhi;
+        const pdz = basis.rz * cPhi + basis.uz * sPhi;
+        const tdx = -basis.rx * sPhi + basis.ux * cPhi;
+        const tdy = -basis.ry * sPhi + basis.uy * cPhi;
+        const tdz = -basis.rz * sPhi + basis.uz * cPhi;
+        const seed = f.seed + ring * 11 + k * 5;
+        const tipTwist = Math.sin(seed * 1.7) * 0.06;
+
+        for (let i = 0; i <= NU; i++) {
+          const u = i / NU;
+          // closed: bracts fold forward into a green spear; open: a flat star whose tips dip
+          const rBud = len * 0.16 * Math.pow(Math.sin(u * PI), 0.8);
+          const hBud = len * (0.02 + 0.82 * u);
+          const rOpen = len * (0.05 + 0.97 * u);
+          const hOpen = L * R.lift * (1 - 0.4 * u) + len * (0.14 * Math.sin(u * 2.0) - 0.20 * u * u * u);
+          const r = mix(rBud, rOpen, open);
+          const h = mix(hBud, hOpen, open);
+
+          // ovate bract with a long pointed tip
+          const prof = Math.pow(Math.sin(Math.min(u, 0.999) * PI), 0.85) * (1 - 0.32 * u) + 0.02 * (1 - u);
+          const halfW = L * R.wid * (R.len * 0.55 + 0.45) * prof * (0.40 + 0.60 * open);
+
+          for (let j = 0; j <= NV; j++) {
+            const v = (j / NV) * 2 - 1;
+            const av = v < 0 ? -v : v;
+            const idx2 = i * stride + j;
+            // shallow V along the midrib and a slight twist toward the tip
+            const fold = -0.05 * len * (1 - av) * (1 - 0.5 * u) * (0.4 + 0.6 * open);
+            const twist = v * halfW * tipTwist * u * 4;
+            const tt = v * halfW;
+            vWx[idx2] = cx + pdx * r + basis.fx * (h + fold + twist) + tdx * tt;
+            vWy[idx2] = cy + pdy * r + basis.fy * (h + fold + twist) + tdy * tt;
+            vWz[idx2] = cz + pdz * r + basis.fz * (h + fold + twist) + tdz * tt;
+            vU[idx2] = u;
+            vV[idx2] = v;
+            vAux[idx2] = 0;
+          }
+        }
+
+        mSeed = seed;
+        mOpen = open;
+        mBudGreen = 1 - smoothstep(0.10, 0.55, open);
+        rasterGrid(NU, NV, id, MAT_BRACT);
+      }
+    }
+  }
+
+  // --------------------------------------------------------------------------
+  //  3c. Peonies (same slots and IDs as the lilies)
+  // --------------------------------------------------------------------------
+
+  // four rings of round petals from the wide outer guard petals to a tight ruffled center
+  const PEONY_RINGS = [
+    { n: 5, len: 0.40, wid: 0.62, up: 0.78, cup: 0.42, curl: 0.34, delay: 0.32, deep: 0.85 },
+    { n: 6, len: 0.60, wid: 0.60, up: 0.56, cup: 0.48, curl: 0.20, delay: 0.20, deep: 0.55 },
+    { n: 6, len: 0.80, wid: 0.62, up: 0.34, cup: 0.42, curl: 0.10, delay: 0.09, deep: 0.25 },
+    { n: 5, len: 0.98, wid: 0.66, up: 0.14, cup: 0.32, curl: 0.04, delay: 0.00, deep: 0.00 },
+  ];
+
+  const pk = { r: 0, h: 0 };
+  function peonyProfile(u, R, open, L, out) {
+    // closed: every petal wraps a ball; open: a bowl, the inner rings more upright
+    const ballR = L * 0.30 * (1 - 0.06 * (3 - PEONY_RINGS.indexOf(R)));
+    const a = u * PI * 0.86;
+    const rBud = ballR * Math.sin(a);
+    const hBud = ballR * (1 - Math.cos(a));
+    const len = L * R.len;
+    const rOpen = len * (0.06 + 0.94 * u) * (1 - R.up * 0.55) - R.curl * len * u * u * u;
+    const hOpen = len * (R.up * 0.9 * u + R.cup * u * u);
+    out.r = mix(rBud, rOpen, open);
+    out.h = mix(hBud, hOpen, open);
+  }
+
+  function renderPeony(idx, t) {
+    const f = LILIES[idx];
+    const id = ID.LILY_BASE + idx;
+
+    const budStart = 1.65 + idx * 0.14;
+    const emerge = easeOutCubic(clamp((t - budStart) / 0.95, 0, 1));
+    if (emerge <= 0.02) return;
+
+    const rawBloom = clamp((t - f.bloomStart) / f.bloomDur, 0, 1);
+    const bloomEase = easeOutCubic(rawBloom);
+
+    const sw = evalSway(f.y, f.phase, 1.0);
+    const swayYaw = proj.swayFade * Math.sin(proj.time * 1.15 + f.phase) * 0.042;
+    const swayPitch = proj.swayFade * Math.cos(proj.time * 0.95 + f.phase * 1.4) * 0.030;
+    buildBasis(f.yaw + swayYaw, f.pitch + swayPitch, f.roll, basis);
+
+    const cx = f.x + sw.dx;
+    const cy = f.y + sw.dy;
+    const cz = f.z + sw.dz;
+    const L = f.radius * 0.98 * (0.48 + 0.52 * emerge) * (0.80 + 0.20 * bloomEase);
+
+    const NU = 5, NV = 5, stride = NV + 1;
+    mTint = f.tint;
+    mDepthLit = f.depthLit;
+
+    for (let ring = 0; ring < PEONY_RINGS.length; ring++) {
+      const R = PEONY_RINGS[ring];
+      const open = easeOutCubic(clamp((rawBloom - R.delay) / (1 - R.delay), 0, 1));
+      const len = L * R.len;
+      mRing = R.deep;
+      mOuterDim = 0.80 + 0.20 * (1 - R.deep);
+
+      for (let k = 0; k < R.n; k++) {
+        const phi = (k + (ring & 1) * 0.5) * (TWO_PI / R.n) + f.seed * 0.13 + ring * 0.4;
+        const cPhi = Math.cos(phi), sPhi = Math.sin(phi);
+        const pdx = basis.rx * cPhi + basis.ux * sPhi;
+        const pdy = basis.ry * cPhi + basis.uy * sPhi;
+        const pdz = basis.rz * cPhi + basis.uz * sPhi;
+        const tdx = -basis.rx * sPhi + basis.ux * cPhi;
+        const tdy = -basis.ry * sPhi + basis.uy * cPhi;
+        const tdz = -basis.rz * sPhi + basis.uz * cPhi;
+        const seed = f.seed + ring * 13 + k * 7;
+
+        for (let i = 0; i <= NU; i++) {
+          const u = i / NU;
+          peonyProfile(u, R, open, L, pk);
+          const r = pk.r, h = pk.h;
+          peonyProfile(Math.min(1, u + 0.04), R, open, L, pk);
+          let dr = pk.r - r, dh = pk.h - h;
+          if (u >= 1) {
+            peonyProfile(u - 0.04, R, open, L, pk);
+            dr = r - pk.r; dh = h - pk.h;
+          }
+          // inward normal of the petal in its own (radial, forward) plane
+          const dl = Math.hypot(dr, dh) || 1;
+          const nr = -dh / dl, nh = dr / dl;
+
+          // round petal: narrow claw at the base, wide rounded top
+          const e = (u - 0.55) / 0.57;
+          const prof = Math.sqrt(Math.max(0, 1 - e * e));
+          const halfW = len * R.wid * prof * (0.55 + 0.45 * open);
+
+          for (let j = 0; j <= NV; j++) {
+            const v = (j / NV) * 2 - 1;
+            const idx2 = i * stride + j;
+            // edges cup inward and the rim ruffles
+            const cupD = len * 0.16 * v * v * Math.sin(u * PI * 0.9) * (0.5 + 0.5 * open);
+            const ruffle = len * 0.045 * Math.sin(v * 6.5 + seed) * u * u * open;
+            const d = cupD + ruffle;
+            const rr = r + nr * d;
+            const hh = h + nh * d;
+            const tt = v * halfW;
+            vWx[idx2] = cx + pdx * rr + basis.fx * hh + tdx * tt;
+            vWy[idx2] = cy + pdy * rr + basis.fy * hh + tdy * tt;
+            vWz[idx2] = cz + pdz * rr + basis.fz * hh + tdz * tt;
+            vU[idx2] = u;
+            vV[idx2] = v;
+            vAux[idx2] = 0;
+          }
+        }
+
+        mSeed = seed;
+        mOpen = open;
+        mBudGreen = 1 - smoothstep(0.02, 0.30, open);
+        rasterGrid(NU, NV, id, MAT_PEONY);
+      }
+    }
+  }
+
+  // --------------------------------------------------------------------------
   //  4. Ribbed teardrop buds (ID.BUD)
   // --------------------------------------------------------------------------
 
@@ -2042,13 +2434,17 @@ export function createBouquetModel(/* opts = {} */) {
     const by = bud.y + sw.dy;
     const bz = bud.z + sw.dz;
 
-    const len = bud.length * prog;
-    const maxR = bud.radius * (0.48 + 0.52 * prog);
+    // peony buds are short round balls; lily buds are long ribbed teardrops
+    const round = traits.buds === 'round';
+    const len = bud.length * prog * (round ? 0.62 : 1);
+    const maxR = bud.radius * (0.48 + 0.52 * prog) * (round ? 1.45 : 1);
     const NU = 7, NV = 6, stride = NV + 1;
 
     for (let i = 0; i <= NU; i++) {
       const u = i / NU;
-      const prof = Math.pow(Math.sin(u * PI), 0.70) * (1 - 0.14 * u) + 0.08 * (1 - u);
+      const prof = round
+        ? Math.pow(Math.sin(u * PI), 0.5) + 0.06 * (1 - u)
+        : Math.pow(Math.sin(u * PI), 0.70) * (1 - 0.14 * u) + 0.08 * (1 - u);
       const rad = maxR * prof;
       const cx = bx + ax * (len * u);
       const cy = by + ay * (len * u);
@@ -2273,23 +2669,46 @@ export function createBouquetModel(/* opts = {} */) {
       ? undefined
       : clamp(opts.letterRise, 0, 1);
 
+    flower = FLOWER_TRAITS[opts.flower] ? opts.flower : 'lily';
+    traits = FLOWER_TRAITS[flower];
+    pal = PALETTES[opts.palette] || PALETTES[DEFAULT_PALETTE[flower]];
+    const showEnvelope = opts.envelope !== false;
+
     setupProjection(c, r, opts);
     ensureBuffers(colorCtx, idCtx, c, r);
 
     // Draw front to back so the Z test rejects hidden cells early
-    renderEnvelope(t, envelopeOpen, letterRise);
-    sortLiliesByDepth();
-    for (let i = 0; i < lilyOrder.length; i++) {
-      renderLily(lilyOrder[i], t);
+    if (showEnvelope) {
+      renderEnvelope(t, envelopeOpen, letterRise);
+    }
+    if (flower !== 'none') {
+      const drawHead = flower === 'poinsettia' ? renderPoinsettia
+        : flower === 'peony' ? renderPeony
+          : renderLily;
+      sortLiliesByDepth();
+      for (let i = 0; i < lilyOrder.length; i++) {
+        drawHead(lilyOrder[i], t);
+      }
     }
     renderButterflies(opts);
     renderRibbon(t);
-    renderFillers(t);
-    renderWrapCone(t);
-    for (let i = 0; i < BUDS.length; i++) {
-      renderBud(BUDS[i], t);
+    if (flower !== 'none') {
+      renderFillers(t);
     }
-    renderStemsAndLeaves(t);
+    if (showEnvelope) {
+      setEnvelopeHalo(t);
+    } else {
+      mEnvHalo = 0;
+    }
+    renderWrapCone(t);
+    if (traits.buds) {
+      for (let i = 0; i < BUDS.length; i++) {
+        renderBud(BUDS[i], t);
+      }
+    }
+    if (flower !== 'none') {
+      renderStemsAndLeaves(t);
+    }
     renderWrapSkirt(t);
 
     // Paint IDs without anti-aliasing: rgb(id * 20, 0, 0), alpha 255
@@ -2374,8 +2793,14 @@ export function createBouquetModel(/* opts = {} */) {
     return f.whisper;
   }
 
+  // the last frame's colors as RGBA bytes, for callers that draw without a canvas
+  function getColorData() {
+    return colorData;
+  }
+
   return {
     render,
+    getColorData,
     getLilyAnchor,
     getLilyWhisperIndex,
     pickButterfly,

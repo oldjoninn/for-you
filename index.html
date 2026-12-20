@@ -55,8 +55,20 @@
     <h1 id="hero-title" class="hero-title">For My Love</h1>
   </header>
 
-  <button id="back-to-start-btn" type="button" class="text-btn back-to-start">
-    <span>Back to start</span>
+  <button id="back-to-start-btn" type="button" class="icon-btn top-icon top-icon-start" aria-label="Back to start">
+    <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" focusable="false">
+      <path d="M3.5 11.2 12 4l8.5 7.2" />
+      <path d="M6 9.4V20h4.4v-5.6h3.2V20H18V9.4" />
+    </svg>
+  </button>
+
+  <button id="garden-grid-btn" type="button" class="icon-btn top-icon top-icon-grid" aria-label="All bouquets" aria-haspopup="dialog" aria-expanded="false">
+    <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" focusable="false">
+      <rect x="4" y="4" width="6.5" height="6.5" rx="1.2" />
+      <rect x="13.5" y="4" width="6.5" height="6.5" rx="1.2" />
+      <rect x="4" y="13.5" width="6.5" height="6.5" rx="1.2" />
+      <rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.2" />
+    </svg>
   </button>
 
   <button id="prev-bouquet-btn" type="button" class="garden-nav-btn garden-nav-prev" hidden>
@@ -99,6 +111,16 @@
       <span id="music-track-label" class="music-track-label">Our Song</span>
     </button>
   </aside>
+
+  <div id="garden-grid" class="garden-grid" hidden>
+    <section class="garden-grid-panel" role="dialog" aria-modal="true" aria-labelledby="garden-grid-title">
+      <header class="garden-grid-head">
+        <h2 id="garden-grid-title" class="garden-grid-title">The garden</h2>
+        <button id="garden-grid-close-btn" type="button" class="text-btn garden-grid-close"><span>Close</span></button>
+      </header>
+      <ul id="garden-grid-list" class="garden-grid-list"></ul>
+    </section>
+  </div>
 
   <div id="letter-backdrop" class="letter-backdrop" hidden>
     <article id="letter-modal" class="letter-modal" role="dialog" aria-modal="true" aria-labelledby="letter-greeting">
