@@ -284,7 +284,9 @@ body.is-og-capture .bloom-whisper,
 body.is-og-capture .whisper-progress,
 body.is-og-capture .whisper-buttons,
 body.is-og-capture .top-icon,
-body.is-og-capture .garden-nav-btn {
+body.is-og-capture .garden-nav-btn,
+body.is-og-capture .secret-preview-btn,
+body.is-og-capture .preview-exit-btn {
   display: none !important;
 }
 
@@ -456,6 +458,79 @@ body.is-og-capture .hero-header {
 
 .top-icon-grid {
   right: max(8px, env(safe-area-inset-right));
+}
+
+/* subtle bottom-left preview trigger and active preview pill */
+.secret-preview-btn {
+  appearance: none;
+  position: fixed;
+  left: max(8px, env(safe-area-inset-left));
+  bottom: var(--safe-bottom);
+  z-index: 26;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  font-size: 0.72rem;
+  line-height: 1;
+  color: rgba(246, 236, 243, 0.16);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: color 0.2s ease, transform 0.15s ease;
+}
+
+.secret-preview-btn:hover {
+  color: rgba(246, 236, 243, 0.34);
+}
+
+.secret-preview-btn:active {
+  transform: scale(0.88);
+  color: rgba(255, 120, 189, 0.55);
+}
+
+.secret-preview-btn:focus,
+.secret-preview-btn:focus-visible {
+  outline: none;
+}
+
+.preview-exit-btn {
+  appearance: none;
+  position: fixed;
+  left: max(12px, env(safe-area-inset-left));
+  bottom: var(--safe-bottom);
+  z-index: 32;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 0.4rem 0.9rem;
+  border-radius: 999px;
+  background: rgba(28, 12, 51, 0.86);
+  border: 1px solid rgba(255, 120, 189, 0.45);
+  color: var(--petal-soft);
+  font-family: var(--font-serif);
+  font-size: var(--step-0);
+  font-weight: 500;
+  line-height: 1.1;
+  white-space: nowrap;
+  cursor: pointer;
+  box-shadow: 0 8px 24px rgba(5, 2, 12, 0.45);
+  transition: background-color 0.18s ease, border-color 0.18s ease, color 0.18s ease;
+}
+
+.preview-exit-btn:hover {
+  border-color: var(--petal);
+  color: var(--moon);
+  background: rgba(42, 18, 72, 0.92);
+}
+
+.preview-exit-btn:focus-visible {
+  outline: 2px solid var(--moon);
+  outline-offset: 2px;
 }
 
 .garden-nav-btn {
@@ -686,7 +761,8 @@ body.is-og-capture .hero-header {
   color: var(--moon-muted);
 }
 
-.garden-calendar-link {
+.garden-calendar-link,
+.garden-lock-btn {
   display: inline-flex;
   align-items: center;
   min-height: 44px;
@@ -697,11 +773,22 @@ body.is-og-capture .hero-header {
   text-underline-offset: 0.25em;
 }
 
-.garden-calendar-link:hover {
+.garden-lock-btn {
+  appearance: none;
+  padding: 0 0.5rem;
+  border: 0;
+  background: none;
+  font-family: var(--font-serif);
+  cursor: pointer;
+}
+
+.garden-calendar-link:hover,
+.garden-lock-btn:hover {
   color: var(--petal);
 }
 
-.garden-calendar-link:focus-visible {
+.garden-calendar-link:focus-visible,
+.garden-lock-btn:focus-visible {
   outline: 2px solid var(--moon);
   outline-offset: 2px;
 }
@@ -1344,6 +1431,141 @@ body:has(.whisper-progress.is-visible) .turn-hint {
   display: none;
 }
 
+/* ==========================================================================
+   Passphrase dialog (reusable unlock modal)
+   ========================================================================== */
+.passphrase-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 70;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: clamp(16px, 4vw, 24px);
+  background: rgba(6, 2, 14, 0.82);
+  backdrop-filter: blur(6px);
+  opacity: 1;
+  transition: opacity 0.22s ease;
+}
+
+.passphrase-modal {
+  width: min(100%, 26rem);
+  max-height: calc(100dvh - 32px);
+  overflow-y: auto;
+  padding: clamp(22px, 4vw, 32px);
+  border-radius: 10px;
+  background: rgba(18, 8, 34, 0.96);
+  border: 1px solid rgba(246, 236, 243, 0.16);
+  box-shadow: 0 28px 72px rgba(0, 0, 0, 0.65);
+  color: var(--moon);
+  text-align: center;
+  transition: transform 0.22s ease, opacity 0.22s ease;
+}
+
+.passphrase-eyebrow {
+  margin: 0 0 0.35rem;
+  font-size: var(--step-0);
+  font-style: italic;
+  color: var(--petal-soft);
+}
+
+.passphrase-eyebrow:empty {
+  display: none;
+}
+
+.passphrase-title {
+  margin: 0 0 0.5rem;
+  font-size: var(--step-2);
+  font-weight: 500;
+  line-height: 1.2;
+  color: var(--moon);
+}
+
+.passphrase-note {
+  margin: 0 0 1.25rem;
+  font-size: var(--step-0);
+  line-height: 1.45;
+  color: var(--moon-muted);
+}
+
+.passphrase-note:empty {
+  display: none;
+}
+
+.passphrase-form {
+  margin: 0;
+}
+
+.passphrase-field {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  border: 1px solid rgba(246, 236, 243, 0.28);
+  border-radius: 6px;
+  background: rgba(8, 3, 18, 0.72);
+  padding: 0 0.25rem 0 0.75rem;
+}
+
+.passphrase-field:focus-within {
+  border-color: var(--petal);
+  box-shadow: 0 0 0 2px rgba(255, 120, 189, 0.22);
+}
+
+.passphrase-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 44px;
+  border: 0;
+  background: none;
+  color: var(--moon);
+  font-family: var(--font-serif);
+  font-size: var(--step-1);
+  padding: 0.4rem 0;
+  outline: none;
+}
+
+.passphrase-toggle-btn {
+  appearance: none;
+  flex-shrink: 0;
+  min-height: 44px;
+  min-width: 52px;
+  padding: 0 0.6rem;
+  border: 0;
+  background: none;
+  color: var(--petal-soft);
+  font-family: var(--font-serif);
+  font-size: var(--step--1);
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  cursor: pointer;
+}
+
+.passphrase-toggle-btn:hover {
+  color: var(--petal);
+}
+
+.passphrase-toggle-btn:focus-visible {
+  outline: 2px solid var(--moon);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+.passphrase-error {
+  min-height: 1.4em;
+  margin: 0.55rem 0 0.9rem;
+  font-size: var(--step-0);
+  color: #ff9eb5;
+  line-height: 1.3;
+}
+
+.passphrase-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.75rem;
+}
+
 @media (min-width: 761px) {
   .garden-nav-chevron {
     font-size: 3.2rem;
@@ -1396,6 +1618,12 @@ body:has(.whisper-progress.is-visible) .turn-hint {
 
   .music-toggle-btn {
     font-size: var(--step-0);
+  }
+
+  .preview-exit-btn {
+    left: max(8px, env(safe-area-inset-left));
+    padding: 0.35rem 0.65rem;
+    font-size: var(--step--1);
   }
 }
 
@@ -1460,6 +1688,13 @@ body:has(.whisper-progress.is-visible) .turn-hint {
   .whisper-buttons {
     top: calc(max(10px, env(safe-area-inset-top)) + 40px);
   }
+
+  .secret-preview-btn,
+  .preview-exit-btn {
+    left: max(12px, env(safe-area-inset-left));
+    top: calc(max(10px, env(safe-area-inset-top)) + 48px);
+    bottom: auto;
+  }
 }
 
 /* ==========================================================================
@@ -1500,7 +1735,11 @@ body:has(.whisper-progress.is-visible) .turn-hint {
   .garden-nav-btn,
   .garden-nav-chevron,
   .music-dock,
-  .letter-backdrop {
+  .letter-backdrop,
+  .passphrase-backdrop,
+  .passphrase-modal,
+  .secret-preview-btn,
+  .preview-exit-btn {
     transition: none;
   }
 
