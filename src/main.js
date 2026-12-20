@@ -130,9 +130,10 @@ let renderFrameCount = 0;
 let lastFrameTime = performance.now();
 let resizePending = false;
 
-let introDismissed = isOgMode || isAutoplayMode || prefersReducedMotion();
+// the intro always waits for a tap and reduced motion only skips the bloom animation after it
+let introDismissed = isOgMode || isAutoplayMode;
 let bloomStarted = introDismissed;
-let bloomTime = (isOgMode || prefersReducedMotion()) ? BLOOM_DURATION : 0;
+let bloomTime = (isOgMode || (introDismissed && prefersReducedMotion())) ? BLOOM_DURATION : 0;
 let explicitBloomReplay = false;
 let elapsedTime = 0;
 
@@ -2117,17 +2118,11 @@ function bindEvents() {
   if (reducedMotionQuery && typeof reducedMotionQuery.addEventListener === 'function') {
     reducedMotionQuery.addEventListener('change', () => {
       if (prefersReducedMotion()) {
-        if (!introDismissed) {
-          introDismissed = true;
-          bloomStarted = true;
-          if (introOverlay) {
-            introOverlay.classList.add('is-dismissed');
-            introOverlay.hidden = true;
-          }
-          setBackgroundInert(isLetterOpen);
-        }
+        // leave the intro up if it is still waiting and jump a started bloom to its end
         explicitBloomReplay = false;
-        bloomTime = BLOOM_DURATION;
+        if (bloomStarted) {
+          bloomTime = BLOOM_DURATION;
+        }
         elapsedTime = 0;
         parallaxX = 0;
         parallaxY = 0;
