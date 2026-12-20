@@ -74,7 +74,7 @@ Each entry in `bouquets` overrides the shared fields and adds:
 | `allWhispersFound` | Message shown once all five are found |
 | `music` | `enabled`, `label`, `title`, `artist`, and a Spotify or YouTube `url` |
 
-After the start page, the app lands on the most recent open bouquet. The arrows step through the list in order without wrapping around. In normal view the grid lists open entries plus only the single next upcoming locked entry as a darkened, non-interactive silhouette; preview mode shows the whole list.
+After the start page, the app lands on the most recent open bouquet. In normal view both the arrows and the grid stop after the single next upcoming locked entry (with the grid showing it as a darkened, non-interactive silhouette); preview mode shows and navigates the whole list without wrapping around.
 
 ### Generated monthly bouquets
 
