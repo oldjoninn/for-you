@@ -235,6 +235,21 @@ button {
   text-wrap: balance;
 }
 
+/* days together, and what opens next */
+.intro-meta {
+  margin: 1.25rem 0 0;
+  max-width: 30ch;
+  font-style: italic;
+  font-size: var(--step-0);
+  line-height: 1.4;
+  color: var(--moon-muted);
+  text-wrap: balance;
+}
+
+.intro-meta span {
+  display: block;
+}
+
 /* Keep the controls hidden until "Tap to bloom" dismisses the intro */
 body:has(.intro-overlay:not(.is-dismissed)) .hero-header,
 body:has(.intro-overlay:not(.is-dismissed)) .bottom-bar,
@@ -242,6 +257,7 @@ body:has(.intro-overlay:not(.is-dismissed)) .music-dock,
 body:has(.intro-overlay:not(.is-dismissed)) .bloom-caption,
 body:has(.intro-overlay:not(.is-dismissed)) .bloom-whisper,
 body:has(.intro-overlay:not(.is-dismissed)) .whisper-progress,
+body:has(.intro-overlay:not(.is-dismissed)) .whisper-buttons,
 body:has(.intro-overlay:not(.is-dismissed)) .turn-hint,
 body:has(.intro-overlay:not(.is-dismissed)) .top-icon,
 body:has(.intro-overlay:not(.is-dismissed)) .garden-nav-btn {
@@ -266,6 +282,7 @@ body.is-og-capture .bloom-caption,
 body.is-og-capture .turn-hint,
 body.is-og-capture .bloom-whisper,
 body.is-og-capture .whisper-progress,
+body.is-og-capture .whisper-buttons,
 body.is-og-capture .top-icon,
 body.is-og-capture .garden-nav-btn {
   display: none !important;
@@ -503,6 +520,18 @@ body.is-og-capture .hero-header {
   border-radius: 4px;
 }
 
+/* a bouquet that opened since her last visit */
+.garden-nav-btn.is-new .garden-nav-label::after {
+  content: '';
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-left: 0.3em;
+  border-radius: 50%;
+  background: var(--gold);
+  vertical-align: 0.2em;
+}
+
 /* ==========================================================================
    The garden grid: every bouquet as a small live tile
    ========================================================================== */
@@ -618,6 +647,63 @@ body.is-og-capture .hero-header {
 
 .garden-tile.is-locked .garden-tile-date {
   color: var(--petal-soft);
+}
+
+.garden-tile-countdown {
+  font-style: italic;
+  font-size: var(--step--1);
+  color: var(--moon-muted);
+}
+
+.garden-tile-new {
+  order: -1;
+  align-self: flex-end;
+  margin: 0 0.25rem -1.4rem 0;
+  padding: 0.05rem 0.45rem;
+  border-radius: 999px;
+  background: var(--gold);
+  color: var(--ink);
+  font-size: var(--step--1);
+  font-weight: 600;
+  line-height: 1.4;
+  position: relative;
+  z-index: 1;
+}
+
+.garden-grid-foot {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.5rem;
+  margin-top: 2.5rem;
+  text-align: center;
+}
+
+.garden-grid-more {
+  margin: 0;
+  font-style: italic;
+  font-size: var(--step-1);
+  color: var(--moon-muted);
+}
+
+.garden-calendar-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--petal-soft);
+  font-size: var(--step-0);
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.25em;
+}
+
+.garden-calendar-link:hover {
+  color: var(--petal);
+}
+
+.garden-calendar-link:focus-visible {
+  outline: 2px solid var(--moon);
+  outline-offset: 2px;
 }
 
 .uses-keyboard .garden-tile:focus-visible {
@@ -875,6 +961,63 @@ body:has(.whisper-progress.is-visible) .turn-hint {
   width: 100%;
   border: 0;
   border-radius: 6px;
+}
+
+.music-open-link {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 40px;
+  margin-top: 4px;
+  color: var(--petal-soft);
+  font-size: var(--step-0);
+  font-style: italic;
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.25em;
+}
+
+.music-open-link:hover {
+  color: var(--petal);
+}
+
+/* the hidden messages as buttons: out of sight until a keyboard reaches them */
+.whisper-buttons {
+  position: fixed;
+  left: 50%;
+  top: calc(max(14px, env(safe-area-inset-top)) + 64px);
+  z-index: 27;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.4rem;
+  width: min(34rem, calc(100vw - 32px));
+  transform: translateX(-50%);
+  clip-path: inset(50%);
+  pointer-events: none;
+}
+
+.whisper-buttons:focus-within {
+  clip-path: none;
+  pointer-events: auto;
+}
+
+.whisper-btn {
+  appearance: none;
+  min-height: 44px;
+  padding: 0.4rem 0.8rem;
+  border: 1px solid rgba(246, 236, 243, 0.35);
+  border-radius: 6px;
+  background: rgba(13, 6, 24, 0.9);
+  color: var(--moon);
+  font-family: var(--font-serif);
+  font-size: var(--step-0);
+  cursor: pointer;
+}
+
+.whisper-btn:focus-visible {
+  outline: 2px solid var(--moon);
+  outline-offset: 2px;
 }
 
 /* ==========================================================================
@@ -1138,6 +1281,54 @@ body:has(.whisper-progress.is-visible) .turn-hint {
   color: var(--ink-soft);
 }
 
+/* last page: send a heart back, keep a printed copy */
+.letter-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0.25rem 1rem;
+  margin-top: 0.75rem;
+}
+
+.letter-action-btn {
+  appearance: none;
+  min-height: 44px;
+  padding: 0.5rem 0.6rem;
+  border: 0;
+  background: none;
+  color: var(--ink-soft);
+  font-family: var(--font-serif);
+  font-size: var(--step-0);
+  font-style: italic;
+  cursor: pointer;
+  text-decoration: underline;
+  text-decoration-color: rgba(122, 74, 108, 0.35);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.25em;
+}
+
+.letter-reply-btn {
+  color: var(--ink-rose);
+  font-style: normal;
+  font-weight: 600;
+}
+
+.letter-action-btn:hover {
+  text-decoration-color: currentColor;
+}
+
+.letter-action-btn:disabled {
+  cursor: default;
+  text-decoration: none;
+}
+
+.letter-action-btn:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+  border-radius: 3px;
+}
+
 /* page ends disable the matching button */
 .letter-nav-btn:disabled {
   opacity: 0.3;
@@ -1209,6 +1400,69 @@ body:has(.whisper-progress.is-visible) .turn-hint {
 }
 
 /* ==========================================================================
+   Phones turned sideways: little height, so the header shrinks into the
+   top corners' row and the bouquet keeps the middle
+   ========================================================================== */
+@media (orientation: landscape) and (max-height: 500px) {
+  :root {
+    --safe-bottom: max(8px, env(safe-area-inset-bottom));
+    --bar-bottom: var(--safe-bottom);
+    --slot-bottom: calc(var(--bar-bottom) + 50px);
+  }
+
+  .hero-header {
+    top: max(10px, env(safe-area-inset-top));
+    width: min(420px, calc(100vw - 2 * (44px + 16px)));
+  }
+
+  .hero-title {
+    font-size: var(--step-1);
+  }
+
+  .turn-hint {
+    display: none;
+  }
+
+  .bottom-bar {
+    left: max(12px, env(safe-area-inset-left));
+    transform: none;
+  }
+
+  .music-dock {
+    left: auto;
+    right: max(12px, env(safe-area-inset-right));
+    bottom: var(--bar-bottom);
+    transform: none;
+    align-items: flex-end;
+  }
+
+  .garden-nav-label {
+    max-width: 5.5rem;
+    font-size: 0.875rem;
+  }
+
+  .garden-nav-chevron {
+    font-size: 2.2rem;
+  }
+
+  .intro-lily-crest {
+    display: none;
+  }
+
+  .intro-note {
+    margin-bottom: 1rem;
+  }
+
+  .intro-meta {
+    margin-top: 0.75rem;
+  }
+
+  .whisper-buttons {
+    top: calc(max(10px, env(safe-area-inset-top)) + 40px);
+  }
+}
+
+/* ==========================================================================
    Reduced motion
    ========================================================================== */
 @media (prefers-reduced-motion: reduce) {
@@ -1257,5 +1511,56 @@ body:has(.whisper-progress.is-visible) .turn-hint {
   .letter-line {
     opacity: 1;
     transform: none;
+  }
+}
+
+/* ==========================================================================
+   Printing a letter: only the paper, every page, no buttons
+   ========================================================================== */
+@media print {
+  html,
+  body {
+    height: auto;
+    overflow: visible;
+    background: #fff;
+  }
+
+  body > *:not(#letter-backdrop) {
+    display: none !important;
+  }
+
+  .letter-backdrop {
+    position: static;
+    display: block;
+    padding: 0;
+    background: none;
+  }
+
+  .letter-modal {
+    width: auto;
+    max-height: none;
+    overflow: visible;
+    padding: 0;
+    box-shadow: none;
+    background: #fff;
+    opacity: 1 !important;
+    transform: none !important;
+    animation: none !important;
+  }
+
+  .letter-close-btn,
+  .letter-nav,
+  .letter-actions {
+    display: none !important;
+  }
+
+  .letter-line {
+    opacity: 1 !important;
+    transform: none !important;
+    break-inside: avoid;
+  }
+
+  .letter-page-start {
+    margin-top: 1.5em;
   }
 }

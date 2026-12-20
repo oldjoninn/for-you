@@ -3,6 +3,7 @@ import path from 'node:path';
 import vm from 'node:vm';
 import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vite';
+import { validateConfig } from './src/garden.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const CONFIG_FILE = 'config.js';
@@ -23,16 +24,38 @@ function escapeHtmlText(value = '') {
     .replace(/>/g, '&gt;');
 }
 
+// Runs config.js the way the page will. A typo there must stop the build: the
+// page would otherwise fall back to one blank bouquet without saying why.
 function readRootConfig() {
-  if (!fs.existsSync(ROOT_CONFIG_PATH)) return {};
-  try {
-    const code = fs.readFileSync(ROOT_CONFIG_PATH, 'utf8');
-    const sandbox = { window: {} };
-    vm.runInNewContext(code, sandbox, { timeout: 500 });
-    return sandbox.window.BOUQUET_CONFIG || {};
-  } catch {
-    return {};
+  if (!fs.existsSync(ROOT_CONFIG_PATH)) {
+    throw new Error(`${CONFIG_FILE} is missing`);
   }
+  const code = fs.readFileSync(ROOT_CONFIG_PATH, 'utf8');
+  const sandbox = { window: {} };
+  try {
+    vm.runInNewContext(code, sandbox, { timeout: 500, filename: CONFIG_FILE });
+  } catch (err) {
+    const where = String(err && err.stack || '').match(/config\.js:(\d+)/);
+    throw new Error(
+      `${CONFIG_FILE} could not be read${where ? ` (around line ${where[1]})` : ''}: ${err.message}\n` +
+      'Check for a missing comma, quote or bracket near that line.'
+    );
+  }
+  if (!sandbox.window.BOUQUET_CONFIG) {
+    throw new Error(`${CONFIG_FILE} must set window.BOUQUET_CONFIG`);
+  }
+  return sandbox.window.BOUQUET_CONFIG;
+}
+
+// errors stop the build; warnings print and let it through
+function checkRootConfig(logger) {
+  const cfg = readRootConfig();
+  const { errors, warnings } = validateConfig(cfg);
+  warnings.forEach((w) => logger.warn(`[config.js] ${w}`));
+  if (errors.length) {
+    throw new Error(`config.js has problems:\n  - ${errors.join('\n  - ')}`);
+  }
+  return cfg;
 }
 
 /**
@@ -46,6 +69,7 @@ function readRootConfig() {
 function serveAndCopyRootConfig() {
   let base = '/for-you/';
   let outDir = 'dist';
+  let logger = console;
 
   const matchesConfigUrl = (url = '') => {
     const pathname = url.split('?')[0];
@@ -69,10 +93,16 @@ function serveAndCopyRootConfig() {
     configResolved(resolvedConfig) {
       base = resolvedConfig.base || '/';
       outDir = resolvedConfig.build?.outDir || 'dist';
+      logger = resolvedConfig.logger || console;
+    },
+
+    buildStart() {
+      if (this.meta.watchMode) return;
+      checkRootConfig(logger);
     },
 
     transformIndexHtml(html) {
-      const cfg = readRootConfig();
+      const cfg = checkRootConfig({ warn: () => {} });
       const recipient = typeof cfg.recipient === 'string' ? cfg.recipient.trim() : '';
       const rawPageTitle =
         typeof cfg.pageTitle === 'string' && cfg.pageTitle.trim()
