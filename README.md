@@ -1,130 +1,107 @@
-# For You — Blooming Dense-ASCII Stargazer Lily Bouquet
+# For You
 
-A full-screen web keepsake set in **dark purple space** (a soft drifting nebula behind twinkling ASCII stars): a **blooming dense-ASCII bouquet** of 7 open Stargazer pink oriental lilies and 4 closed buds filled out with baby's breath, pink waxflower and purple statice, wrapped in a pleated purple paper cone with a rose-pink satin ribbon and a pulsing wax-sealed cream envelope tucked at the waist—complete with a **"Tap to bloom" entrance**, **Messenger/iMessage Open Graph preview card**, **swipe-to-turn 360° view**, **pinch/scroll zoom**, **heart-winged ASCII butterflies**, **drifting ASCII stardust**, **all-5-whispers Easter egg**, **multi-page keepsake letter**, and a collapsible Spotify/YouTube music dock.
+A small website I'm making for my girlfriend. It's a bouquet of pink Stargazer lilies drawn entirely in colored ASCII characters. It blooms on screen, floats in a dark purple night sky, and has a letter from me tucked into the wrapping.
 
 **Live site:** https://oldjoninn.github.io/for-you/
 
-Everything personal lives in [`config.js`](./config.js) at the repository root—edit it directly on GitHub (`gh-pages` branch for instant updates, or `main` with GitHub Actions / `npm run deploy`).
+Everything personal (her name, the letter, the hidden messages and the song) lives in [`config.js`](./config.js), so changing the words never means touching the code.
 
----
+## What she sees
 
-## Blooming Animation & Interactions
+The page opens on a "Tap to bloom" button. Tapping it starts an 8-second animation: stems and leaves grow, a purple paper cone wraps around them, buds swell, and seven lilies open one after another. Baby's breath, pink waxflower and purple statice fill the gaps. A cream envelope with a wax heart seal appears at the ribbon.
 
-- **"Tap to bloom" entrance & dynamic caption:** Opens cleanly behind a dark veil over the night sky with a minimal lily crest and *"Tap to bloom"* button so mobile in-app browsers (Messenger, Instagram, iMessage) never miss frame 1. A subtle caption guides the opening (*"Growing something for you…"*) before transitioning to *"Tap a lily · Open the tucked letter"* once the envelope lands.
-- **~8-second blooming sequence (`BLOOM_DURATION`):**
-  1. **Growth:** Curved emerald stems and long lance leaves grow upward from the base.
-  2. **Wrap:** Full 360° folded purple wrapping paper cone and the satin ribbon ring draw around the stems.
-  3. **Staggered unfurling:** Buds swell at the stem tips, then all 7 Stargazer lilies (5 front-facing and 2 back-facing) unfurl their 6 recurved petals (blush-white margins, veined hot-pink body, crimson freckles) one flower after another.
-  4. **Stamens:** Arching filaments and glowing orange-gold anthers extend out of each opened throat.
-  5. **Envelope:** The cream envelope fades in at the ribbon waist with a gently pulsing crimson wax heart seal.
-  6. **Living idle:** Gentle breeze sway, subtle 3D pointer parallax, delicate drifting ASCII stardust, and subtle character shimmer continue smoothly.
-- **Swipe to turn 360°:** Dragging sideways (touch or mouse) turns the bouquet all the way around with flick inertia; vertical drags tilt it up to about 15°, the left/right arrow keys turn it in 15° steps, and after about 4 s idle it slowly turns on its own. Fast drags still rustle the stems with a light breeze. Opening the letter eases it back to the front first. Reduced-motion users keep manual drag-to-turn but get no inertia, auto-turn, or idle loop overhead.
-- **Zoom in and out:** Pinch with two fingers on a phone, or scroll the mouse wheel / pinch a trackpad on a computer, to zoom from about 0.6× to 3× toward your fingers or cursor (`+` / `-` keys work too). Opening the letter or **Bloom again** eases the zoom back to normal along with the turn to the front. The bouquet canvas handles every touch itself so pinching zooms the bouquet rather than the page.
-- **Filler flowers:** Sprigs of white baby's breath, pink waxflower and purple statice fill the gaps between the lilies and pop in during the bloom.
-- **Heart butterflies:** After the bloom, five small 3D ASCII butterflies with pink and purple heart-shaped wings flutter in loops around the bouquet and turn with it. Tapping one makes it dart away with a ripple before it circles back.
-- **Space background:** A slowly drifting dark-purple nebula sits behind the bouquet with a sparse field of twinkling ASCII stars that shifts as the bouquet turns. The intro, buttons and letter keep their obsidian/champagne styling.
-- **Tap-to-ripple whispers & Easter egg:**
-  - Tapping any of the **7 open lilies** triggers a radial character scatter-and-re-form ripple, shows its mapped whisper from `config.js`, and illuminates a subtle **5-dot discovery progress indicator** above the controls (the 2 back-facing blooms share whispers so all 5 stay discoverable).
-  - Tapping any of the **4 closed buds** reveals `budWhisper`.
-  - Discovering **all 5 lily whispers** triggers a celebratory pink/gold/lavender ASCII stardust shower and reveals `allWhispersFound`.
-- **Tucked letter modal & keyboard controls:** Clicking the cream envelope (or **Open Letter**) eases the bouquet to face the front, lifts the 3D envelope flap, slides the ivory mini-sheet upward out of the pocket, and opens the dark obsidian stationery letter modal with staggered line-by-line paragraph reveal (plus optional keepsake date and Polaroid photo with broken-image fallback). Long letters split into pages: **← Back** / **Next →** buttons, a sideways swipe on phones, or `ArrowLeft`/`ArrowRight` turn them, with an `n / total` counter. Tapping the letter still reveals the current page at once. Supports `Enter`/`Space` to start from the intro veil, `Tab` focus trapping inside modals and `Esc` to close.
-- **Bloom again:** Clicking **Bloom again** replays the full ~8-second blooming choreography from `t = 0`.
-- **Spotify & YouTube music dock:** A collapsible bottom music pill that mounts an embedded Spotify or YouTube player on demand.
-- **Reduced motion & fallback:** Honors `prefers-reduced-motion: reduce` by skipping the intro and rendering the fully bloomed bouquet statically with no idle animation loop overhead (while keeping manual drag-to-turn interactive), and falls back automatically from WebGL to Canvas2D if WebGL is unavailable (`?renderer=2d`).
+Once the bouquet has bloomed, she can:
 
----
+- **Turn it around.** Drag sideways with a finger or mouse to spin it 360°; a flick keeps it spinning for a moment. Dragging up or down tilts it slightly. After about 4 seconds without input it turns slowly on its own.
+- **Zoom in and out.** Pinch on a phone, or use the scroll wheel or a trackpad pinch on a computer, from about 0.6× to 3×. The `+` and `-` keys work too.
+- **Tap the lilies.** Each open lily shows one of five short messages, and five dots track which ones she's found. Finding all five sets off a shower of stardust and a final message. The closed buds have a message of their own.
+- **Tap a butterfly.** Five small butterflies with pink and purple heart-shaped wings circle the bouquet. A tapped one darts away and comes back.
+- **Open the letter.** Tapping the envelope or **Open Letter** turns the bouquet to face her, opens the envelope and shows the letter. Long letters are split into pages; she can move between them with **← Back** and **Next →**, a sideways swipe on a phone, or the arrow keys. Tapping the page shows all of its text at once instead of line by line. **Esc** or **Close** puts the letter away.
+- **Play our song.** The music button opens a Spotify or YouTube player.
+- **Watch it again.** **Bloom again** replays the whole animation.
 
-## Architecture (Zero Runtime Dependencies)
+If her device asks for reduced motion, the page skips the animation and shows the finished bouquet, which she can still turn by dragging. If WebGL isn't available, it falls back to a plain Canvas2D renderer.
 
-Built with **Vite** and **Vanilla JavaScript** with **zero runtime dependencies**:
+## Editing `config.js`
 
-- [`src/bouquetModel.js`](./src/bouquetModel.js) — 3D-projected, Z-buffered botanical bouquet engine rendering stems, leaves, a full 360° folded purple paper cone, ribbon ring, 7 veined Stargazer lilies (including 2 back-facing blooms), 4 buds, and the pulsing wax-sealed envelope + rising mini-sheet into a cell-resolution color + part-ID buffer.
-- [`src/asciiRenderer.js`](./src/asciiRenderer.js) — Dense ASCII point-cloud renderer converting each cell into crisp tiny colored monospace characters on a transparent canvas over the nebula via a single-draw-call WebGL shader (including twinkling stars, drifting stardust and celebration shower) with an automatic Canvas2D fallback.
-- [`src/main.js`](./src/main.js) — Connects the intro entrance, battery-smart render loop, swipe-to-turn 360° rotation (inertia, auto-turn, ease-to-front), breeze spring, pointer parallax/hover/tap interactions, 5-whisper Easter egg & progress dots, keepsake letter modal with focus trapping, **Bloom again** control, and Spotify/YouTube music dock.
-- [`vite.config.js`](./vite.config.js) — Keeps root [`config.js`](./config.js) unbundled, serves it live during development, copies it verbatim into `dist/config.js` on build, and synchronizes `<title>`, `description`, Open Graph, and Twitter card meta tags at build time from `config.js`.
-- [`scripts/deploy-gh-pages.mjs`](./scripts/deploy-gh-pages.mjs) — One-command static deployment script building `dist/` and publishing to the `gh-pages` branch.
+Open [`config.js`](./config.js), change the text inside `window.BOUQUET_CONFIG` and commit. The main fields:
 
----
+| Field | What it controls |
+|---|---|
+| `pageTitle`, `headerEyebrow`, `headerSubtitle` | Browser tab title and the lines above and below the heading |
+| `recipient` | The name in the "For …" heading and on the intro screen |
+| `sender`, `occasion` | Shown at the top of the letter |
+| `letter.date` | Optional date next to the occasion, such as `"December 18, 2026"` |
+| `letter.greeting`, `letter.closing`, `letter.signature`, `letter.postscript` | The opening line, sign-off and P.S. |
+| `letter.pages` | The letter itself (see below) |
+| `letter.photo` | Optional photo and caption in the letter. Put the image file in `public/` and set `src` to something like `"./photo.jpg"` |
+| `bloomWhispers` | The five lily messages |
+| `budWhisper` | The message for the closed buds |
+| `allWhispersFound` | The message after all five lilies are found |
+| `music` | `enabled`, the `label`, `title` and `artist` shown on the button, and a Spotify or YouTube `url` |
 
-## Customizing Your Bouquet (`config.js`)
+### Writing a long letter
 
-Open [`config.js`](./config.js), edit any field inside `window.BOUQUET_CONFIG`, and commit:
+`letter.pages` is a list of pages, and each page is a list of paragraphs. Put a page break wherever you want one:
 
-1. **Names, Title & Header**
-   - `pageTitle`: Browser tab title.
-   - `headerEyebrow`: Small uppercase label above the title.
-   - `headerSubtitle`: Short italic line beneath the title (also shown on the intro screen).
-   - `recipient`: Used in the main `"For <recipient>"` header and intro screen.
-   - `sender` & `occasion`: Sender name and occasion badge shown inside the letter modal.
+```js
+pages: [
+  [
+    "First paragraph on page one.",
+    "Second paragraph on page one.",
+  ],
+  [
+    "Page two starts here.",
+  ],
+],
+```
 
-2. **Tucked Letter & Keepsake Extras (`letter`)**
-   - `date`: Optional date stamp beside the occasion badge (e.g., `"December 18, 2026"`).
-   - `greeting`, `pages`, `closing`, `signature`, `postscript`: Letter content with staggered line reveal. `pages` is a list of pages and each page is a list of paragraphs, so you choose exactly where each page breaks. The greeting (and photo) show on the first page; the closing, signature and P.S. show on the last. With 2+ pages the Back/Next buttons and swipe appear automatically. A plain `paragraphs` list still works as a single page.
-   - `photo`: Optional keepsake photo inside the letter (`{ src: "./photo.jpg", caption: "Our evening" }` — place local image files in `public/`).
+The greeting and photo appear on the first page; the closing, signature and P.S. appear on the last. The page buttons only show up when there are two or more pages.
 
-3. **Whispers & Easter Egg (`bloomWhispers`, `budWhisper`, `allWhispersFound`)**
-   - `bloomWhispers`: Array of **5** romantic notes—mapped across all open Stargazer lilies.
-   - `budWhisper`: Message shown when tapping any closed lily bud.
-   - `allWhispersFound`: Celebratory message revealed once she discovers all 5 lily whispers.
+### Link preview
 
-4. **Music Dock (`music`)**
-   - Set `enabled: true` to show the music dock, or `enabled: false` to hide it completely.
-   - Customize `label`, `title`, and `artist` for the collapsed music pill.
-   - Paste **any Spotify URL** (track, album, or playlist—e.g. `https://open.spotify.com/track/...`) **or any YouTube URL** (`https://www.youtube.com/watch?v=...`, `https://youtu.be/...`, `https://www.youtube.com/shorts/...`, or `live`/`embed` links) into `url`.
+When the link is shared in Messenger or iMessage, the preview uses `public/og-image.png` (1200×630). The build copies `recipient`, `pageTitle` and `headerSubtitle` from `config.js` into the preview text, so the preview stays in sync with the page.
 
-5. **Link Preview Card (`public/og-image.png`)**
-   - Built-in Open Graph and Twitter metadata point to `https://oldjoninn.github.io/for-you/og-image.png` (`1200×630`) and automatically stay synced with `recipient`, `pageTitle`, and `headerSubtitle` in [`config.js`](./config.js) on every Vite build so shared links always match your personalization.
+## Running it locally
 
----
-
-## Tuning Bloom Timing, Density & Shimmer
-
-- **Bloom duration & choreography ([`src/bouquetModel.js`](./src/bouquetModel.js)):**
-  - Adjust [`BLOOM_DURATION`](./src/bouquetModel.js#L6) (default `8` seconds), staggered unfurl timings, idle breeze sway, and pointer parallax angles.
-- **ASCII density, shimmer & stardust ([`src/asciiRenderer.js`](./src/asciiRenderer.js)):**
-  - Adjust `ASCII_CONFIG` (`desktopCols`, `mobileCols`, `targetCellAspect`, `rippleDuration`, `idleShimmerAmount`) and `DENSITY_RAMP` at the top of [`src/asciiRenderer.js`](./src/asciiRenderer.js).
-  - Query parameters for quick testing: `?autoplay=1` skips the intro overlay, `?renderer=2d` tests the Canvas2D fallback, and `?og=1` displays the clean poster frame used for `og-image.png`.
-
----
-
-## Local Development
-
-Requires **Node.js 20+** (`20.19+` or `22+`).
+It's plain JavaScript with Vite as the only dependency. You need Node.js 20.19+ or 22+.
 
 ```bash
-# 1. Install dependencies (Vite only)
 npm install
+```
 
-# 2. Start the Vite dev server (live reload, including root config.js edits)
+```bash
 npm run dev
+```
 
-# 3. Build the production bundle into ./dist
+The dev server reloads when you edit `config.js`. To check the production build:
+
+```bash
 npm run build
+```
 
-# 4. Preview the production build locally at http://localhost:4173/for-you/
+```bash
 npm run preview
 ```
 
----
+The preview runs at http://localhost:4173/for-you/.
 
-## Deploying to GitHub Pages
+A few URL options help with testing: `?autoplay=1` skips the intro, `?renderer=2d` forces the Canvas2D fallback, and `?og=1` shows the still frame used for the link preview image.
 
-[`vite.config.js`](./vite.config.js) configures `base: '/for-you/'` for project-page hosting at `https://<username>.github.io/for-you/`. If you fork this repository under a different name, update `base` in [`vite.config.js`](./vite.config.js) and the `og:url`/`og:image` URLs in [`index.html`](./index.html).
+## Deploying
 
-### Option 1: One-Command `gh-pages` Deploy (`npm run deploy`)
+The site is hosted on GitHub Pages, which on a free account only works while the repo is public.
 
-Build `./dist` and publish directly to the `gh-pages` branch in one step:
+**Automatic (current setup):** [`.github/workflows/deploy.yml`](./.github/workflows/deploy.yml) builds and deploys on every push to `main`. In **Settings → Pages**, **Source** must be set to **GitHub Actions**. You can also start it by hand from **Actions → Deploy to GitHub Pages → Run workflow**.
 
-```bash
-npm run deploy
-```
+**Manual:** `npm run deploy` builds the site and pushes it to a `gh-pages` branch. To serve from that branch, set **Source** to **Deploy from a branch** and pick `gh-pages` and `/ (root)`.
 
-In GitHub **Settings → Pages**, set **Source** to **Deploy from a branch**, select **`gh-pages`** and **`/ (root)`**, and save. (While serving from `gh-pages`, editing `config.js` directly on `gh-pages` updates the live site immediately; run `npm run deploy` anytime you edit `src/` or `main`'s `config.js`.)
+The site is served from `/for-you/`. If the repo is renamed, update `base` in [`vite.config.js`](./vite.config.js) and the `og:url` and `og:image` links in [`index.html`](./index.html).
 
-### Option 2: GitHub Actions
+## How it's built
 
-This repository includes [`.github/workflows/deploy.yml`](./.github/workflows/deploy.yml), which builds `./dist` with Node 20 and deploys to GitHub Pages automatically on every push to `main`:
-
-1. Open your repository on GitHub and go to **Settings → Pages**.
-2. Under **Build and deployment**, set **Source** to **GitHub Actions**.
-3. Push to `main` (or trigger **Actions → Deploy to GitHub Pages → Run workflow**).
+- [`src/bouquetModel.js`](./src/bouquetModel.js) builds the bouquet in 3D (stems, leaves, paper cone, ribbon, lilies, filler flowers, butterflies and envelope) and draws it into a small grid of colors. `BLOOM_DURATION` at the top sets the animation length.
+- [`src/asciiRenderer.js`](./src/asciiRenderer.js) turns each grid cell into a colored character with a WebGL shader, and also draws the stars, stardust and tap ripples. `ASCII_CONFIG` and `DENSITY_RAMP` at the top control grid size and which characters are used.
+- [`src/main.js`](./src/main.js) handles the intro, turning, zooming, taps, the letter and the music player. To save battery it stops the animation loop while the tab is hidden, and under reduced motion it only draws a frame when something changes.
+- [`vite.config.js`](./vite.config.js) copies `config.js` into the build unchanged, so it can still be edited after deploying, and fills in the page title and link preview tags from it.
+- [`scripts/deploy-gh-pages.mjs`](./scripts/deploy-gh-pages.mjs) is the `npm run deploy` script.
