@@ -699,6 +699,14 @@ function exitPreviewMode() {
   if (isLetterOpen && !isOpenAt(config, Date.now())) {
     forceCloseLetter();
   }
+  const maxIdx = maxNavIndex();
+  if (activeBouquetIndex > maxIdx) {
+    setActiveBouquet(maxIdx);
+    if (introDismissed) {
+      bloomTime = bloomEnd();
+      renderCurrentFrame();
+    }
+  }
   updateGridLockButton();
   refreshLockState();
 }
@@ -2809,10 +2817,20 @@ function setNavButton(btn, bouquet, word) {
   );
 }
 
-// the arrows hide at the first and last bouquet
+// highest index reachable via prev/next navigation in normal view:
+// all open bouquets plus the single next upcoming locked bouquet
+function maxNavIndex() {
+  const nextLocked = findNextLockedIndex();
+  return nextLocked === -1 ? garden.length - 1 : nextLocked;
+}
+
+// arrows stop at the first bouquet and after the single next locked bouquet (all open in preview)
 function updateGardenNav() {
-  setNavButton(prevBouquetBtn, garden[activeBouquetIndex - 1], 'Previous');
-  setNavButton(nextBouquetBtn, garden[activeBouquetIndex + 1], 'Next');
+  const maxIdx = maxNavIndex();
+  const prevIndex = activeBouquetIndex > 0 ? Math.min(activeBouquetIndex - 1, maxIdx) : -1;
+  const nextIndex = activeBouquetIndex + 1 <= maxIdx ? activeBouquetIndex + 1 : -1;
+  setNavButton(prevBouquetBtn, prevIndex >= 0 ? garden[prevIndex] : null, 'Previous');
+  setNavButton(nextBouquetBtn, nextIndex >= 0 ? garden[nextIndex] : null, 'Next');
 }
 
 // heading, letter, buttons, arrows and song for the active bouquet
@@ -2930,7 +2948,19 @@ function resetView() {
 
 // the current bouquet fades out and the next one blooms in its place
 function switchBouquet(step) {
-  goToBouquet(activeBouquetIndex + step);
+  const maxIdx = maxNavIndex();
+  if (step > 0) {
+    const next = activeBouquetIndex + step;
+    if (next > maxIdx) {
+      return;
+    }
+    goToBouquet(next);
+  } else if (step < 0) {
+    const prev = Math.min(activeBouquetIndex + step, maxIdx);
+    if (prev >= 0) {
+      goToBouquet(prev);
+    }
+  }
 }
 
 function goToBouquet(target) {
@@ -2938,6 +2968,7 @@ function goToBouquet(target) {
     target === activeBouquetIndex ||
     target < 0 ||
     target >= garden.length ||
+    target > maxNavIndex() ||
     !introDismissed ||
     isLetterOpen ||
     isAnimating ||
