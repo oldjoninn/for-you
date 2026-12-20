@@ -1,33 +1,44 @@
 /* ==========================================================================
-   For You: full-screen ASCII lily bouquet, floating controls and the letter
+   For You: full-screen ASCII lily bouquet, quiet controls, a paper letter
    ========================================================================== */
 
 :root {
-  --bg-void: #000000;
-  /* deep space backdrop behind the ascii bouquet */
-  --space-deep: #05020b;
-  --space-violet: #1a0b33;
-  --space-plum: #2b0f45;
-  --space-magenta: #3a0f3d;
+  /* night sky behind the bouquet */
+  --night: #0d0618;
+  --night-violet: #1c0c33;
 
-  --ink-ivory: #fff2f6;
-  --ink-blush: #ebd4df;
-  --ink-muted: #b898ab;
-  --ink-soft: #96788d;
+  /* text on the night sky */
+  --moon: #f6ecf3;
+  --moon-muted: rgba(246, 236, 243, 0.7);
+  --petal: #ff78bd;
+  --petal-soft: #f6b3d2;
+  --gold: #ffd27d;
 
-  --rose-accent: #f4a7c1;
-  --pink-mid: #ff7eb3;
-  --gold-accent: #ffd27d;
-  --lavender-accent: #cdb4f6;
+  /* the letter */
+  --paper: #f8e7ee;
+  --ink: #3b1434;
+  --ink-soft: #7a4a6c;
+  --ink-rose: #b8396f;
 
-  --surface-glass: rgba(10, 8, 12, 0.84);
-  --surface-glass-strong: rgba(10, 8, 12, 0.92);
-  --border-hairline: rgba(244, 167, 193, 0.22);
-  --border-subtle: rgba(255, 232, 242, 0.14);
-
-  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
   --font-serif: 'Cormorant Garamond', Georgia, 'Times New Roman', serif;
-  --font-sans: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+
+  /* type scale, ratio 1.25 */
+  --step--1: 0.8rem;
+  --step-0: 1rem;
+  --step-1: 1.25rem;
+  --step-2: 1.5625rem;
+  --step-3: 1.953rem;
+  --step-4: 2.441rem;
+  --step-5: 3.052rem;
+
+  /* bottom layout: control row, then one shared slot above it for
+     the caption, the swipe hint, the whisper and the found dots */
+  --safe-bottom: max(16px, env(safe-area-inset-bottom));
+  --bar-bottom: var(--safe-bottom);
+  --slot-bottom: calc(var(--bar-bottom) + 56px);
+
+  --legible: 0 1px 2px rgba(5, 2, 12, 0.9), 0 0 14px rgba(5, 2, 12, 0.85);
 }
 
 *,
@@ -38,7 +49,7 @@
 
 html {
   -webkit-text-size-adjust: 100%;
-  background: var(--space-deep);
+  background: var(--night);
   width: 100%;
   height: 100%;
   overflow: hidden;
@@ -46,17 +57,112 @@ html {
 
 body {
   margin: 0;
-  padding: 0;
   width: 100%;
   height: 100%;
   min-height: 100dvh;
-  background: var(--space-deep);
-  color: var(--ink-ivory);
-  font-family: var(--font-sans);
+  background: var(--night);
+  color: var(--moon);
+  font-family: var(--font-serif);
   overflow: hidden;
   position: relative;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+}
+
+button {
+  font: inherit;
+  color: inherit;
+}
+
+/* ==========================================================================
+   Buttons
+   ========================================================================== */
+.primary-btn,
+.intro-bloom-btn {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 0.5rem 1.4rem;
+  border: 0;
+  border-radius: 6px;
+  background: var(--petal);
+  color: var(--ink);
+  font-family: var(--font-serif);
+  font-size: var(--step-1);
+  font-weight: 600;
+  line-height: 1.1;
+  white-space: nowrap;
+  cursor: pointer;
+  box-shadow: 0 6px 22px rgba(5, 2, 12, 0.55);
+  transition: background-color 0.18s ease;
+}
+
+.primary-btn:hover,
+.intro-bloom-btn:hover {
+  background: #ff92ca;
+}
+
+.primary-btn:focus-visible,
+.uses-keyboard .intro-bloom-btn:focus-visible {
+  outline: 2px solid var(--moon);
+  outline-offset: 3px;
+}
+
+/* the intro button is focused on load for keyboard users; hide that ring
+   until a key is pressed so a phone visitor never sees it */
+.intro-bloom-btn:focus-visible {
+  outline: none;
+}
+
+.text-btn {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4em;
+  min-height: 44px;
+  padding: 0.5rem 0.75rem;
+  border: 0;
+  background: none;
+  color: var(--moon);
+  font-family: var(--font-serif);
+  font-size: var(--step-1);
+  font-weight: 500;
+  line-height: 1.1;
+  white-space: nowrap;
+  cursor: pointer;
+  text-shadow: var(--legible);
+}
+
+/* underline the label only, not the icon in front of it */
+.text-btn > :last-child {
+  text-decoration: underline;
+  text-decoration-color: rgba(255, 120, 189, 0.45);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.25em;
+  transition: text-decoration-color 0.18s ease;
+}
+
+.text-btn:hover > :last-child {
+  text-decoration-color: var(--petal);
+}
+
+.text-btn:focus-visible {
+  outline: 2px solid var(--moon);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+.control-icon {
+  display: inline-block;
+  color: var(--petal-soft);
+  text-decoration: none;
+  transition: transform 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+#bloom-again-btn:hover .control-icon {
+  transform: rotate(-180deg);
 }
 
 /* ==========================================================================
@@ -70,7 +176,7 @@ body {
   align-items: center;
   justify-content: center;
   padding: 24px;
-  background: radial-gradient(circle at 50% 48%, rgba(0, 0, 0, 0.84) 0%, rgba(0, 0, 0, 0.62) 100%);
+  background: radial-gradient(circle at 50% 48%, rgba(5, 2, 12, 0.86) 0%, rgba(5, 2, 12, 0.66) 100%);
   cursor: pointer;
   opacity: 1;
   visibility: visible;
@@ -92,78 +198,36 @@ body {
   flex-direction: column;
   align-items: center;
   text-align: center;
-  max-width: 440px;
+  max-width: 30rem;
 }
 
 .intro-lily-crest {
-  margin-bottom: 14px;
-  opacity: 0.92;
-  filter: drop-shadow(0 0 18px rgba(255, 126, 179, 0.24));
+  margin-bottom: 1rem;
 }
 
 .intro-eyebrow {
-  margin: 0 0 6px;
-  font-family: var(--font-sans);
-  font-size: 0.66rem;
-  font-weight: 500;
-  letter-spacing: 0.26em;
-  text-transform: uppercase;
-  color: rgba(244, 167, 193, 0.78);
+  margin: 0 0 0.25rem;
+  font-style: italic;
+  font-size: var(--step-1);
+  color: var(--petal-soft);
 }
 
 .intro-title {
   margin: 0;
-  font-family: var(--font-serif);
   font-weight: 500;
-  font-size: clamp(2.1rem, 6vw, 3rem);
-  line-height: 1.06;
-  letter-spacing: 0.02em;
-  color: var(--ink-ivory);
-  text-shadow: 0 0 28px rgba(255, 126, 179, 0.16);
+  font-size: clamp(var(--step-4), 9vw, var(--step-5));
+  line-height: 1.05;
+  color: var(--moon);
 }
 
 .intro-note {
-  margin: 8px 0 24px;
-  font-family: var(--font-serif);
+  margin: 0.6rem 0 1.75rem;
+  max-width: 26ch;
   font-style: italic;
-  font-size: clamp(0.96rem, 2.4vw, 1.12rem);
+  font-size: var(--step-1);
   line-height: 1.35;
-  color: rgba(235, 212, 223, 0.74);
+  color: var(--moon-muted);
   text-wrap: balance;
-}
-
-.intro-bloom-btn {
-  appearance: none;
-  border: 1px solid rgba(244, 167, 193, 0.36);
-  background: linear-gradient(135deg, rgba(244, 167, 193, 0.14) 0%, rgba(214, 152, 118, 0.08) 100%), rgba(12, 10, 12, 0.92);
-  color: var(--ink-ivory);
-  font-family: var(--font-sans);
-  font-size: 0.82rem;
-  font-weight: 500;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-  padding: 11px 26px;
-  border-radius: 999px;
-  cursor: pointer;
-  box-shadow:
-    0 10px 30px rgba(0, 0, 0, 0.85),
-    0 0 22px rgba(255, 126, 179, 0.16),
-    inset 0 1px 0 rgba(255, 241, 230, 0.1);
-  transition: transform 0.22s ease, border-color 0.22s ease, background 0.22s ease, box-shadow 0.22s ease;
-}
-
-.intro-bloom-btn:hover {
-  transform: translateY(-1px);
-  border-color: rgba(255, 210, 125, 0.56);
-  background: linear-gradient(135deg, rgba(244, 167, 193, 0.22) 0%, rgba(255, 210, 125, 0.14) 100%), rgba(18, 14, 16, 0.96);
-  box-shadow:
-    0 14px 34px rgba(0, 0, 0, 0.9),
-    0 0 24px rgba(244, 167, 193, 0.18);
-}
-
-.intro-bloom-btn:focus-visible {
-  outline: 1.5px solid rgba(255, 210, 125, 0.52);
-  outline-offset: 4px;
 }
 
 /* Keep the controls hidden until "Tap to bloom" dismisses the intro */
@@ -201,7 +265,7 @@ body.is-og-capture .hero-header {
 }
 
 /* ==========================================================================
-   Bouquet canvas
+   Bouquet canvas and night sky
    ========================================================================== */
 .bouquet-stage {
   position: fixed;
@@ -209,32 +273,30 @@ body.is-og-capture .hero-header {
   width: 100vw;
   height: 100dvh;
   overflow: hidden;
-  /* dark purple space with a soft galactic glow behind the bouquet */
   background:
     radial-gradient(ellipse 60% 48% at 50% 46%, rgba(76, 30, 128, 0.34) 0%, rgba(76, 30, 128, 0) 70%),
-    radial-gradient(ellipse 120% 90% at 50% 50%, var(--space-violet) 0%, var(--space-deep) 78%);
+    radial-gradient(ellipse 120% 90% at 50% 50%, var(--night-violet) 0%, var(--night) 78%);
   z-index: 1;
 }
 
-/* drifting nebula clouds kept on their own layer so they stay cheap to animate */
+/* drifting nebula clouds on their own layer; the gradients are already
+   soft, so the layer needs no blur filter and stays cheap to move */
 .bouquet-stage::before {
   content: '';
   position: absolute;
   inset: -20%;
   pointer-events: none;
   background:
-    radial-gradient(ellipse 38% 26% at 22% 24%, rgba(132, 52, 196, 0.30) 0%, rgba(132, 52, 196, 0) 72%),
-    radial-gradient(ellipse 34% 30% at 80% 30%, rgba(196, 58, 150, 0.20) 0%, rgba(196, 58, 150, 0) 70%),
-    radial-gradient(ellipse 46% 24% at 70% 78%, rgba(98, 40, 170, 0.28) 0%, rgba(98, 40, 170, 0) 72%),
-    radial-gradient(ellipse 30% 22% at 18% 74%, rgba(170, 64, 190, 0.18) 0%, rgba(170, 64, 190, 0) 70%),
-    linear-gradient(118deg, rgba(0, 0, 0, 0) 34%, rgba(150, 90, 220, 0.10) 48%, rgba(0, 0, 0, 0) 62%);
+    radial-gradient(ellipse 38% 26% at 22% 24%, rgba(132, 52, 196, 0.28) 0%, rgba(132, 52, 196, 0) 72%),
+    radial-gradient(ellipse 34% 30% at 80% 30%, rgba(196, 58, 150, 0.18) 0%, rgba(196, 58, 150, 0) 70%),
+    radial-gradient(ellipse 46% 24% at 70% 78%, rgba(98, 40, 170, 0.26) 0%, rgba(98, 40, 170, 0) 72%),
+    radial-gradient(ellipse 30% 22% at 18% 74%, rgba(170, 64, 190, 0.16) 0%, rgba(170, 64, 190, 0) 70%);
   z-index: 0;
-  filter: blur(8px);
   animation: nebula-drift 90s ease-in-out infinite alternate;
   will-change: transform;
 }
 
-/* soft vignette so the edges fall into deep space */
+/* vignette so the edges fall into the night */
 .bouquet-stage::after {
   content: '';
   position: absolute;
@@ -275,12 +337,12 @@ body.is-og-capture .hero-header {
   cursor: pointer;
 }
 
-.bouquet-canvas:focus-visible {
-  box-shadow: inset 0 0 0 2px rgba(255, 210, 125, 0.45);
+.uses-keyboard .bouquet-canvas:focus-visible {
+  box-shadow: inset 0 0 0 2px rgba(246, 236, 243, 0.5);
 }
 
 /* ==========================================================================
-   Header (overlay that doesn't block input)
+   Header
    ========================================================================== */
 .hero-header {
   position: fixed;
@@ -295,72 +357,45 @@ body.is-og-capture .hero-header {
   -webkit-user-select: none;
 }
 
-.hero-eyebrow {
-  margin: 0 0 2px;
-  font-family: var(--font-sans);
-  font-size: clamp(0.58rem, 1.05vw, 0.66rem);
-  font-weight: 500;
-  letter-spacing: 0.26em;
-  text-transform: uppercase;
-  color: rgba(244, 167, 193, 0.74);
-  text-shadow: 0 1px 12px rgba(0, 0, 0, 0.96);
-}
-
 .hero-title {
   margin: 0;
-  font-family: var(--font-serif);
   font-weight: 500;
-  font-size: clamp(1.5rem, min(4.2vw, 3.8dvh), 2.15rem);
-  line-height: 1.06;
-  letter-spacing: 0.02em;
-  color: var(--ink-ivory);
-  text-shadow:
-    0 2px 16px rgba(0, 0, 0, 0.96),
-    0 0 24px rgba(255, 126, 179, 0.16);
-}
-
-.hero-subtitle {
-  margin: 2px auto 0;
-  font-family: var(--font-serif);
-  font-style: italic;
-  font-weight: 400;
-  font-size: clamp(0.78rem, min(2vw, 1.85dvh), 0.96rem);
-  line-height: 1.25;
-  color: rgba(235, 212, 223, 0.72);
-  text-wrap: balance;
-  text-shadow: 0 1px 12px rgba(0, 0, 0, 0.96);
+  font-size: clamp(var(--step-2), 4vw, var(--step-3));
+  line-height: 1.1;
+  color: var(--moon);
+  text-shadow: var(--legible);
 }
 
 /* ==========================================================================
-   Lily whisper toast
+   Bottom slot: whisper, caption, swipe hint and found dots
    ========================================================================== */
-.bloom-whisper {
+.bloom-whisper,
+.bloom-caption,
+.turn-hint {
   position: fixed;
   left: 50%;
-  top: auto;
-  bottom: calc(max(16px, env(safe-area-inset-bottom)) + 48px);
-  transform: translate(-50%, 8px);
-  z-index: 22;
+  bottom: var(--slot-bottom);
+  margin: 0;
   width: max-content;
-  max-width: min(680px, calc(100vw - 32px));
-  padding: 8px 18px;
-  border-radius: 24px;
-  background: rgba(8, 5, 10, 0.88);
-  border: 1px solid rgba(244, 167, 193, 0.3);
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
-  box-shadow:
-    0 10px 30px rgba(0, 0, 0, 0.82),
-    0 0 20px rgba(255, 126, 179, 0.14);
-  font-family: var(--font-serif);
+  max-width: min(34rem, calc(100vw - 32px));
   font-style: italic;
-  font-size: clamp(0.9rem, 1.7vw, 1.04rem);
-  line-height: 1.32;
-  color: #ffe6f0;
   text-align: center;
   pointer-events: none;
+  user-select: none;
   opacity: 0;
   visibility: hidden;
+}
+
+.bloom-whisper {
+  z-index: 22;
+  transform: translate(-50%, 8px);
+  padding: 0.45rem 1rem 0.5rem;
+  border-radius: 4px;
+  background: rgba(13, 6, 24, 0.88);
+  font-size: var(--step-1);
+  line-height: 1.3;
+  color: var(--moon);
+  text-wrap: balance;
   transition: opacity 0.28s ease, transform 0.28s ease, visibility 0.28s ease;
 }
 
@@ -371,11 +406,7 @@ body.is-og-capture .hero-header {
 }
 
 .bloom-whisper.is-celebration {
-  border-color: rgba(255, 210, 125, 0.56);
-  color: #fff3e4;
-  box-shadow:
-    0 12px 34px rgba(0, 0, 0, 0.88),
-    0 0 26px rgba(255, 165, 206, 0.28);
+  color: var(--gold);
 }
 
 .bloom-whisper:empty {
@@ -383,29 +414,12 @@ body.is-og-capture .hero-header {
   visibility: hidden;
 }
 
-/* ==========================================================================
-   Bloom caption
-   ========================================================================== */
 .bloom-caption {
-  position: fixed;
-  left: 50%;
-  bottom: calc(max(16px, env(safe-area-inset-bottom)) + 48px);
-  transform: translate(-50%, 4px);
   z-index: 20;
-  margin: 0;
-  width: max-content;
-  max-width: calc(100vw - 32px);
-  font-family: var(--font-serif);
-  font-style: italic;
-  font-size: clamp(0.84rem, 1.5vw, 0.96rem);
-  letter-spacing: 0.02em;
-  color: rgba(235, 212, 223, 0.68);
-  text-align: center;
-  text-shadow: 0 1px 12px rgba(0, 0, 0, 0.98);
-  pointer-events: none;
-  user-select: none;
-  opacity: 0;
-  visibility: hidden;
+  transform: translate(-50%, 4px);
+  font-size: var(--step-1);
+  color: var(--moon-muted);
+  text-shadow: var(--legible);
   transition: opacity 0.15s ease, transform 0.15s ease, visibility 0.15s ease;
 }
 
@@ -416,95 +430,23 @@ body.is-og-capture .hero-header {
   transition: opacity 0.45s ease, transform 0.45s ease, visibility 0.45s ease;
 }
 
+/* one message at a time in the slot */
 .bloom-caption:empty,
 body:has(.bloom-whisper.is-visible) .bloom-caption,
-body:has(.whisper-progress.is-visible) .bloom-caption {
+body:has(.whisper-progress.is-visible) .bloom-caption,
+body:has(.turn-hint.is-visible) .bloom-caption {
   opacity: 0;
   visibility: hidden;
   transition: opacity 0.12s ease, transform 0.12s ease, visibility 0.12s ease;
 }
 
-.whisper-progress {
-  position: fixed;
-  left: 50%;
-  bottom: calc(max(16px, env(safe-area-inset-bottom)) + 44px);
-  z-index: 12;
-  display: inline-flex;
-  align-items: center;
-  gap: 9px;
-  padding: 2px 6px;
-  opacity: 0;
-  visibility: hidden;
-  pointer-events: none;
-  transform: translate(-50%, 5px);
-  transition: opacity 0.25s ease, transform 0.25s ease, visibility 0.25s ease;
-}
-
-.whisper-progress.is-visible {
-  opacity: 1;
-  visibility: visible;
-  transform: translate(-50%, 0);
-}
-
-.whisper-dot {
-  width: 5px;
-  height: 5px;
-  border-radius: 999px;
-  border: 1px solid rgba(255, 241, 230, 0.26);
-  background: transparent;
-  transition:
-    background-color 0.25s ease,
-    border-color 0.25s ease,
-    transform 0.25s ease,
-    box-shadow 0.25s ease;
-}
-
-.whisper-dot.is-found {
-  border-color: rgba(244, 167, 193, 0.85);
-  background: #f4a7c1;
-  transform: scale(1.16);
-  box-shadow: 0 0 8px rgba(244, 167, 193, 0.35);
-}
-
-.whisper-dot.is-complete {
-  border-color: rgba(255, 210, 125, 0.92);
-  background: #ffd27d;
-  box-shadow: 0 0 10px rgba(255, 210, 125, 0.45);
-}
-
-body:has(.whisper-progress.is-visible) .bloom-whisper {
-  bottom: calc(max(16px, env(safe-area-inset-bottom)) + 64px);
-}
-
-/* ==========================================================================
-   First-visit swipe hint
-   ========================================================================== */
 .turn-hint {
-  position: fixed;
-  left: 50%;
-  /* wide screens share the caption slot since the hem sits right above it */
-  bottom: calc(max(16px, env(safe-area-inset-bottom)) + 48px);
-  transform: translate(-50%, 4px);
   z-index: 20;
-  margin: 0;
-  width: max-content;
-  max-width: calc(100vw - 32px);
-  font-family: var(--font-serif);
-  font-style: italic;
-  font-size: clamp(0.8rem, 1.4vw, 0.9rem);
-  letter-spacing: 0.04em;
-  color: rgba(255, 210, 125, 0.72);
-  text-align: center;
-  text-shadow: 0 1px 12px rgba(0, 0, 0, 0.98);
-  pointer-events: none;
-  user-select: none;
-  opacity: 0;
-  visibility: hidden;
+  transform: translate(-50%, 4px);
+  font-size: var(--step-1);
+  color: var(--petal-soft);
+  text-shadow: var(--legible);
   transition: opacity 0.6s ease, transform 0.6s ease, visibility 0.6s ease;
-}
-
-body:has(.whisper-progress.is-visible) .turn-hint {
-  bottom: calc(max(16px, env(safe-area-inset-bottom)) + 62px);
 }
 
 .turn-hint::before,
@@ -537,16 +479,55 @@ body:has(.bloom-whisper.is-visible) .turn-hint {
   transition: opacity 0.12s ease, visibility 0.12s ease;
 }
 
-@media (min-width: 761px) {
-  body:has(.turn-hint.is-visible) .bloom-caption {
-    opacity: 0;
-    visibility: hidden;
-  }
-}
-
 @keyframes turn-hint-nudge {
   0%, 100% { transform: translateX(0); }
   50% { transform: translateX(-3px); }
+}
+
+.whisper-progress {
+  position: fixed;
+  left: 50%;
+  bottom: var(--slot-bottom);
+  z-index: 12;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transform: translate(-50%, 5px);
+  transition: opacity 0.25s ease, transform 0.25s ease, visibility 0.25s ease;
+}
+
+.whisper-progress.is-visible {
+  opacity: 1;
+  visibility: visible;
+  transform: translate(-50%, 0);
+}
+
+/* the dots sit at the bottom of the slot; messages move up above them */
+body:has(.whisper-progress.is-visible) .bloom-whisper,
+body:has(.whisper-progress.is-visible) .turn-hint {
+  bottom: calc(var(--slot-bottom) + 18px);
+}
+
+.whisper-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  border: 1px solid rgba(246, 236, 243, 0.4);
+  background: transparent;
+  transition: background-color 0.25s ease, border-color 0.25s ease;
+}
+
+.whisper-dot.is-found {
+  border-color: var(--petal);
+  background: var(--petal);
+}
+
+.whisper-dot.is-complete {
+  border-color: var(--gold);
+  background: var(--gold);
 }
 
 /* ==========================================================================
@@ -555,107 +536,23 @@ body:has(.bloom-whisper.is-visible) .turn-hint {
 .bottom-bar {
   position: fixed;
   left: 50%;
-  bottom: max(16px, env(safe-area-inset-bottom));
+  bottom: var(--bar-bottom);
   transform: translateX(-50%);
   z-index: 25;
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 10px;
+  gap: 0.75rem;
   max-width: calc(100vw - 24px);
 }
 
-.control-pill {
-  appearance: none;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  padding: 8px 16px;
-  border-radius: 999px;
-  border: 1px solid var(--border-subtle);
-  background: var(--surface-glass);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-  color: rgba(255, 242, 246, 0.88);
-  font-family: var(--font-sans);
-  font-size: 0.78rem;
-  font-weight: 500;
-  letter-spacing: 0.04em;
-  line-height: 1.25;
-  white-space: nowrap;
-  cursor: pointer;
-  box-shadow:
-    0 8px 24px rgba(0, 0, 0, 0.72),
-    inset 0 1px 0 rgba(255, 242, 246, 0.06);
-  transition:
-    transform 0.2s ease,
-    border-color 0.2s ease,
-    background 0.2s ease,
-    color 0.2s ease,
-    box-shadow 0.2s ease;
-}
-
-.control-pill:hover {
-  transform: translateY(-1px);
-  border-color: rgba(244, 167, 193, 0.44);
-  background: rgba(18, 14, 16, 0.92);
-  color: var(--ink-ivory);
-  box-shadow:
-    0 12px 28px rgba(0, 0, 0, 0.82),
-    0 0 16px rgba(244, 167, 193, 0.16);
-}
-
-.control-pill:active {
-  transform: translateY(0);
-}
-
-.control-pill:focus-visible {
-  outline: 2px solid var(--gold-accent);
-  outline-offset: 2px;
-}
-
-.control-icon {
-  display: inline-block;
-  font-size: 0.88rem;
-  line-height: 1;
-  color: var(--rose-accent);
-  transition: transform 0.45s cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-#bloom-again-btn:hover .control-icon {
-  transform: rotate(-180deg);
-}
-
-.control-pill-accent {
-  border-color: rgba(244, 167, 193, 0.36);
-  background:
-    linear-gradient(135deg, rgba(244, 167, 193, 0.16) 0%, rgba(214, 152, 118, 0.12) 100%),
-    rgba(12, 10, 12, 0.9);
-  color: var(--ink-ivory);
-  letter-spacing: 0.06em;
-  box-shadow:
-    0 8px 24px rgba(0, 0, 0, 0.78),
-    inset 0 1px 0 rgba(255, 241, 230, 0.1);
-}
-
-.control-pill-accent:hover {
-  border-color: rgba(255, 210, 125, 0.56);
-  background:
-    linear-gradient(135deg, rgba(244, 167, 193, 0.24) 0%, rgba(255, 210, 125, 0.16) 100%),
-    rgba(18, 14, 16, 0.94);
-  box-shadow:
-    0 12px 28px rgba(0, 0, 0, 0.86),
-    0 0 22px rgba(244, 167, 193, 0.18);
-}
-
 /* ==========================================================================
-   Music player dock
+   Music player
    ========================================================================== */
 .music-dock {
   position: fixed;
-  right: 18px;
-  bottom: max(16px, env(safe-area-inset-bottom));
+  right: 12px;
+  bottom: var(--bar-bottom);
   z-index: 30;
   display: flex;
   flex-direction: column;
@@ -669,51 +566,11 @@ body:has(.bloom-whisper.is-visible) .turn-hint {
 }
 
 .music-toggle-btn {
-  appearance: none;
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  padding: 8px 14px;
-  border-radius: 999px;
-  border: 1px solid var(--border-hairline);
-  background: rgba(10, 8, 12, 0.88);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-  color: rgba(255, 242, 246, 0.9);
-  font-family: var(--font-sans);
-  font-size: 0.78rem;
-  font-weight: 500;
-  line-height: 1.25;
-  cursor: pointer;
-  box-shadow:
-    0 8px 24px rgba(0, 0, 0, 0.76),
-    inset 0 1px 0 rgba(255, 242, 246, 0.06);
-  transition:
-    border-color 0.2s ease,
-    transform 0.2s ease,
-    background 0.2s ease,
-    box-shadow 0.2s ease;
   max-width: 100%;
 }
 
-.music-toggle-btn:hover {
-  transform: translateY(-1px);
-  border-color: rgba(255, 210, 125, 0.45);
-  background: rgba(18, 14, 16, 0.94);
-  box-shadow:
-    0 12px 30px rgba(0, 0, 0, 0.85),
-    0 0 14px rgba(244, 167, 193, 0.16);
-}
-
-.music-toggle-btn:focus-visible {
-  outline: 2px solid var(--gold-accent);
-  outline-offset: 2px;
-}
-
 .music-note-icon {
-  color: var(--gold-accent);
-  font-size: 0.9rem;
-  line-height: 1;
+  color: var(--petal-soft);
   flex-shrink: 0;
 }
 
@@ -721,20 +578,20 @@ body:has(.bloom-whisper.is-visible) .turn-hint {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  max-width: 210px;
+  max-width: 16rem;
+}
+
+.music-artist {
+  font-style: italic;
+  color: var(--moon-muted);
 }
 
 .music-panel {
   width: min(320px, calc(100vw - 24px));
-  padding: 10px;
-  border-radius: 16px;
-  border: 1px solid rgba(244, 167, 193, 0.24);
-  background: var(--surface-glass-strong);
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
-  box-shadow:
-    0 20px 52px rgba(0, 0, 0, 0.9),
-    0 0 24px rgba(244, 167, 193, 0.08);
+  padding: 8px;
+  border-radius: 8px;
+  background: rgba(13, 6, 24, 0.94);
+  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.6);
 }
 
 .music-panel[hidden] {
@@ -743,7 +600,7 @@ body:has(.bloom-whisper.is-visible) .turn-hint {
 
 .music-embed-slot {
   width: 100%;
-  border-radius: 12px;
+  border-radius: 6px;
   overflow: hidden;
 }
 
@@ -751,11 +608,11 @@ body:has(.bloom-whisper.is-visible) .turn-hint {
   display: block;
   width: 100%;
   border: 0;
-  border-radius: 12px;
+  border-radius: 6px;
 }
 
 /* ==========================================================================
-   Letter modal
+   The letter: blush paper, plum ink
    ========================================================================== */
 .letter-backdrop {
   position: fixed;
@@ -765,9 +622,7 @@ body:has(.bloom-whisper.is-visible) .turn-hint {
   align-items: center;
   justify-content: center;
   padding: clamp(12px, 3vw, 24px);
-  background: rgba(0, 0, 0, 0.78);
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
+  background: rgba(8, 3, 16, 0.82);
   transition: opacity 0.28s ease;
 }
 
@@ -783,24 +638,18 @@ body:has(.bloom-whisper.is-visible) .turn-hint {
 .letter-modal {
   position: relative;
   isolation: isolate;
-  /* vertical swipes scroll the letter horizontal swipes turn its pages */
+  /* vertical swipes scroll the letter, horizontal swipes turn its pages */
   touch-action: pan-y;
-  width: min(100%, 580px);
-  max-height: min(92dvh, 750px);
+  width: min(100%, 36rem);
+  max-height: min(92dvh, 820px);
   overflow-y: auto;
   scrollbar-width: thin;
-  scrollbar-color: rgba(244, 167, 193, 0.25) transparent;
-  padding: clamp(16px, 2.4dvh, 26px) clamp(18px, 3.8vw, 34px);
-  border-radius: 20px;
-  background:
-    radial-gradient(circle at 50% 0%, rgba(244, 167, 193, 0.08) 0%, transparent 56%),
-    linear-gradient(175deg, rgba(20, 15, 18, 0.96) 0%, rgba(10, 8, 10, 0.98) 100%);
-  border: 1px solid rgba(255, 241, 230, 0.16);
-  box-shadow:
-    0 32px 90px rgba(0, 0, 0, 0.92),
-    0 0 40px rgba(244, 167, 193, 0.08),
-    inset 0 1px 0 rgba(255, 241, 230, 0.09);
-  color: var(--ink-ivory);
+  scrollbar-color: rgba(59, 20, 52, 0.25) transparent;
+  padding: clamp(18px, 3dvh, 32px) clamp(20px, 5vw, 44px) clamp(18px, 3dvh, 28px);
+  border-radius: 3px;
+  background: var(--paper);
+  box-shadow: 0 30px 80px rgba(0, 0, 0, 0.6);
+  color: var(--ink);
   transform-origin: center top;
   opacity: 0;
   transform: translateY(36px) scale(0.95);
@@ -815,25 +664,32 @@ body:has(.bloom-whisper.is-visible) .turn-hint {
 }
 
 @keyframes modalRiseIn {
-  0% {
-    opacity: 0;
-    transform: translateY(40px) scale(0.94);
-  }
-  100% {
-    opacity: 1;
-    transform: translateY(0) scale(1);
-  }
+  0% { opacity: 0; transform: translateY(40px) scale(0.94); }
+  100% { opacity: 1; transform: translateY(0) scale(1); }
 }
 
 @keyframes modalTuckOut {
-  0% {
-    opacity: 1;
-    transform: translateY(0) scale(1);
-  }
-  100% {
-    opacity: 0;
-    transform: translateY(44px) scale(0.94);
-  }
+  0% { opacity: 1; transform: translateY(0) scale(1); }
+  100% { opacity: 0; transform: translateY(44px) scale(0.94); }
+}
+
+/* paper grain */
+.letter-modal::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  z-index: 0;
+  opacity: 0.07;
+  mix-blend-mode: multiply;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.82' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  background-repeat: repeat;
+}
+
+.letter-modal > * {
+  position: relative;
+  z-index: 1;
 }
 
 .letter-topbar {
@@ -841,71 +697,63 @@ body:has(.bloom-whisper.is-visible) .turn-hint {
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  margin-bottom: 6px;
+  margin: -0.5rem -0.5rem 0.25rem 0;
 }
 
 .letter-meta {
   display: flex;
   align-items: baseline;
   flex-wrap: wrap;
-  gap: 8px 12px;
+  gap: 0 0.6em;
   min-width: 0;
-}
-
-.letter-occasion {
-  font-family: var(--font-sans);
-  font-size: 0.72rem;
-  font-weight: 500;
-  letter-spacing: 0.2em;
-  text-transform: uppercase;
-  color: var(--gold-accent);
-  opacity: 0.92;
-}
-
-.letter-date {
-  font-family: var(--font-serif);
   font-style: italic;
-  font-size: 0.88rem;
-  color: var(--ink-muted);
+  font-size: var(--step-1);
+  color: var(--ink-soft);
 }
 
 .letter-date:empty {
   display: none;
 }
 
-.letter-close-btn {
+.letter-close-btn,
+.letter-nav-btn {
   appearance: none;
-  border: 1px solid rgba(244, 167, 193, 0.26);
-  background: rgba(255, 241, 230, 0.04);
-  color: var(--ink-blush);
-  font-family: var(--font-sans);
-  font-size: 0.78rem;
-  font-weight: 500;
-  padding: 6px 12px;
-  border-radius: 999px;
+  min-height: 44px;
+  padding: 0.5rem 0.6rem;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font-family: var(--font-serif);
+  font-size: var(--step-0);
+  font-weight: 600;
   cursor: pointer;
+  text-decoration: underline;
+  text-decoration-color: rgba(59, 20, 52, 0.3);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.25em;
   flex-shrink: 0;
-  transition: background 0.2s ease, border-color 0.2s ease, color 0.2s ease;
+  transition: text-decoration-color 0.18s ease;
 }
 
-.letter-close-btn:hover {
-  background: rgba(244, 167, 193, 0.14);
-  border-color: rgba(244, 167, 193, 0.5);
-  color: var(--ink-ivory);
+.letter-close-btn:hover,
+.letter-nav-btn:hover {
+  text-decoration-color: var(--ink);
 }
 
-.letter-close-btn:focus-visible {
-  outline: 2px solid var(--gold-accent);
+.letter-close-btn:focus-visible,
+.letter-nav-btn:focus-visible {
+  outline: 2px solid var(--ink);
   outline-offset: 2px;
+  border-radius: 3px;
 }
 
 .ascii-frame {
-  margin: 2px auto 8px;
+  margin: 0.25rem auto 1rem;
   font-family: var(--font-mono);
+  font-weight: 500;
   font-size: clamp(7px, 1.8vw, 10.5px);
   line-height: 1.15;
-  color: var(--rose-accent);
-  opacity: 0.82;
+  color: var(--ink-rose);
   text-align: center;
   white-space: pre;
   overflow: hidden;
@@ -913,26 +761,24 @@ body:has(.bloom-whisper.is-visible) .turn-hint {
 }
 
 #letter-frame-bottom {
-  margin: 10px auto 6px;
+  margin: 1.25rem auto 0.25rem;
 }
 
 .letter-greeting {
-  margin: 4px 0 10px;
-  font-family: var(--font-serif);
-  font-size: clamp(1.45rem, 3.2vw, 1.9rem);
+  margin: 0 0 0.75rem;
+  font-size: clamp(var(--step-2), 4vw, var(--step-3));
   font-weight: 500;
-  color: #ffe3ee;
-  line-height: 1.18;
+  line-height: 1.15;
+  color: var(--ink);
 }
 
 .letter-photo-wrap {
-  margin: 6px auto 14px;
+  margin: 0.5rem auto 1.25rem;
   padding: 8px 8px 10px;
   width: min(100%, 300px);
-  border-radius: 10px;
-  background: rgba(255, 244, 238, 0.04);
-  border: 1px solid rgba(244, 167, 193, 0.22);
-  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.55);
+  background: #fff;
+  box-shadow: 0 6px 18px rgba(59, 20, 52, 0.18);
+  transform: rotate(-1.2deg);
   text-align: center;
 }
 
@@ -943,17 +789,15 @@ body:has(.bloom-whisper.is-visible) .turn-hint {
 .letter-photo {
   display: block;
   width: 100%;
-  max-height: 190px;
+  max-height: 200px;
   object-fit: cover;
-  border-radius: 6px;
 }
 
 .letter-photo-caption {
-  margin-top: 7px;
-  font-family: var(--font-serif);
+  margin-top: 0.4rem;
   font-style: italic;
-  font-size: 0.9rem;
-  color: var(--ink-blush);
+  font-size: var(--step-0);
+  color: var(--ink-soft);
 }
 
 .letter-photo-caption:empty {
@@ -963,14 +807,15 @@ body:has(.bloom-whisper.is-visible) .turn-hint {
 .letter-body {
   display: flex;
   flex-direction: column;
-  gap: 9px;
-  font-family: var(--font-serif);
-  font-size: clamp(0.98rem, 2vw, 1.12rem);
-  line-height: 1.48;
-  color: #f6e8e1;
+  gap: 0.8em;
+  max-width: 62ch;
+  font-size: clamp(1.0625rem, 2.2vw, 1.1875rem);
+  line-height: 1.6;
+  color: var(--ink);
+  hanging-punctuation: first;
 }
 
-/* Staggered line-by-line fade-in */
+/* line-by-line fade-in when the letter opens */
 .letter-line {
   margin: 0;
   opacity: 0;
@@ -984,29 +829,25 @@ body:has(.bloom-whisper.is-visible) .turn-hint {
 }
 
 .letter-closing {
-  margin: 12px 0 2px;
-  font-family: var(--font-serif);
+  margin: 1.5rem 0 0.1rem;
   font-style: italic;
-  font-size: clamp(1rem, 2.1vw, 1.14rem);
-  color: var(--ink-blush);
+  font-size: var(--step-1);
+  color: var(--ink-soft);
 }
 
 .letter-signature {
   margin: 0;
-  font-family: var(--font-serif);
-  font-size: clamp(1.2rem, 2.6vw, 1.46rem);
+  font-size: var(--step-2);
   font-weight: 600;
-  color: var(--gold-accent);
+  color: var(--ink);
 }
 
 .letter-postscript {
-  margin: 10px 0 0;
-  padding-top: 9px;
-  border-top: 1px dashed rgba(244, 167, 193, 0.22);
-  font-family: var(--font-serif);
+  margin: 1.5rem 0 0;
   font-style: italic;
-  font-size: 0.92rem;
-  color: var(--ink-muted);
+  font-size: var(--step-0);
+  line-height: 1.5;
+  color: var(--ink-soft);
 }
 
 .letter-postscript:empty {
@@ -1016,51 +857,24 @@ body:has(.bloom-whisper.is-visible) .turn-hint {
 .letter-nav {
   display: flex;
   align-items: center;
-  justify-content: center;
-  gap: 14px;
-  margin: 8px 0 4px;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin: 0.5rem -0.6rem 0;
 }
 
 .letter-nav[hidden] {
   display: none;
 }
 
-.letter-nav-btn {
-  appearance: none;
-  border: 1px solid rgba(244, 167, 193, 0.24);
-  background: rgba(255, 241, 230, 0.04);
-  color: var(--ink-blush);
-  font-family: var(--font-sans);
-  font-size: 0.72rem;
-  font-weight: 500;
-  letter-spacing: 0.04em;
-  padding: 5px 11px;
-  border-radius: 999px;
-  cursor: pointer;
-  transition: background 0.2s ease, border-color 0.2s ease, color 0.2s ease;
-}
-
-.letter-nav-btn:hover {
-  background: rgba(244, 167, 193, 0.14);
-  border-color: rgba(244, 167, 193, 0.48);
-  color: var(--ink-ivory);
-}
-
-.letter-nav-btn:focus-visible {
-  outline: 2px solid var(--gold-accent);
-  outline-offset: 2px;
-}
-
 .letter-counter {
-  font-family: var(--font-sans);
-  font-size: 0.72rem;
+  font-style: italic;
+  font-size: var(--step-0);
   color: var(--ink-soft);
-  letter-spacing: 0.08em;
 }
 
 /* page ends disable the matching button */
 .letter-nav-btn:disabled {
-  opacity: 0.32;
+  opacity: 0.3;
   cursor: default;
   pointer-events: none;
 }
@@ -1074,99 +888,39 @@ body:has(.bloom-whisper.is-visible) .turn-hint {
 }
 
 /* ==========================================================================
-   Small screens (375px and up)
+   Small screens: the music button gets its own row under the controls
    ========================================================================== */
 @media (max-width: 760px) {
+  :root {
+    --safe-bottom: max(12px, env(safe-area-inset-bottom));
+    --bar-bottom: calc(var(--safe-bottom) + 46px);
+    --slot-bottom: calc(var(--bar-bottom) + 54px);
+  }
+
+  body:has(#music-dock[hidden]) {
+    --bar-bottom: var(--safe-bottom);
+  }
+
   .hero-header {
     top: max(12px, env(safe-area-inset-top));
     width: calc(100vw - 24px);
   }
 
-  .bloom-whisper {
-    top: auto;
-    bottom: calc(max(12px, env(safe-area-inset-bottom)) + 96px);
-    max-width: calc(100vw - 24px);
-    padding: 7px 14px;
-    font-size: 0.9rem;
-  }
-
-  .bloom-caption {
-    bottom: calc(max(12px, env(safe-area-inset-bottom)) + 94px);
-    font-size: 0.84rem;
-  }
-
-  .turn-hint {
-    bottom: calc(max(12px, env(safe-area-inset-bottom)) + 120px);
-    font-size: 0.8rem;
-  }
-
-  .whisper-progress {
-    bottom: calc(max(12px, env(safe-area-inset-bottom)) + 86px);
-  }
-
-  body:has(.whisper-progress.is-visible) .bloom-whisper {
-    bottom: calc(max(12px, env(safe-area-inset-bottom)) + 108px);
-  }
-
-  body:has(.whisper-progress.is-visible) .turn-hint {
-    bottom: calc(max(12px, env(safe-area-inset-bottom)) + 106px);
-  }
-
-  body:has(#music-dock[hidden]) .turn-hint {
-    bottom: calc(max(14px, env(safe-area-inset-bottom)) + 74px);
-  }
-
-  body:has(#music-dock[hidden]) .whisper-progress {
-    bottom: calc(max(14px, env(safe-area-inset-bottom)) + 42px);
-  }
-
-  body:has(#music-dock[hidden]):has(.whisper-progress.is-visible) .bloom-whisper {
-    bottom: calc(max(14px, env(safe-area-inset-bottom)) + 66px);
-  }
-
-  body:has(#music-dock[hidden]):has(.whisper-progress.is-visible) .turn-hint {
-    bottom: calc(max(14px, env(safe-area-inset-bottom)) + 64px);
-  }
-
-  .bottom-bar {
-    bottom: calc(max(12px, env(safe-area-inset-bottom)) + 44px);
-    gap: 8px;
-  }
-
-  body:has(#music-dock[hidden]) .bottom-bar {
-    bottom: max(14px, env(safe-area-inset-bottom));
-  }
-
-  body:has(#music-dock[hidden]) .bloom-whisper,
-  body:has(#music-dock[hidden]) .bloom-caption {
-    bottom: calc(max(14px, env(safe-area-inset-bottom)) + 48px);
-  }
-
-  .control-pill {
-    padding: 7px 14px;
-    font-size: 0.75rem;
+  .text-btn,
+  .primary-btn {
+    font-size: 1.125rem;
   }
 
   .music-dock {
     left: 50%;
     right: auto;
-    bottom: max(12px, env(safe-area-inset-bottom));
+    bottom: var(--safe-bottom);
     transform: translateX(-50%);
     align-items: center;
   }
 
   .music-toggle-btn {
-    padding: 7px 14px;
-    font-size: 0.75rem;
-  }
-
-  .music-track-label {
-    max-width: 210px;
-  }
-
-  .letter-modal {
-    padding: 16px 16px;
-    border-radius: 18px;
+    font-size: var(--step-0);
   }
 }
 
@@ -1174,10 +928,7 @@ body:has(.bloom-whisper.is-visible) .turn-hint {
    Reduced motion
    ========================================================================== */
 @media (prefers-reduced-motion: reduce) {
-  .bouquet-stage::before {
-    animation: none;
-  }
-
+  .bouquet-stage::before,
   .turn-hint::before,
   .turn-hint::after {
     animation: none;
@@ -1190,11 +941,10 @@ body:has(.bloom-whisper.is-visible) .turn-hint {
 
   .letter-modal.is-open {
     opacity: 1;
-    transform: translateY(0) scale(1);
+    transform: none;
   }
 
   .intro-overlay,
-  .intro-bloom-btn,
   .hero-header,
   .letter-line,
   .bloom-whisper,
@@ -1202,20 +952,13 @@ body:has(.bloom-whisper.is-visible) .turn-hint {
   .whisper-progress,
   .whisper-dot,
   .turn-hint,
-  .control-pill,
   .control-icon,
   .bottom-bar,
   .music-dock,
-  .music-toggle-btn,
-  .letter-close-btn,
-  .letter-nav-btn,
   .letter-backdrop {
     transition: none;
   }
 
-  .intro-bloom-btn:hover,
-  .control-pill:hover,
-  .music-toggle-btn:hover,
   #bloom-again-btn:hover .control-icon {
     transform: none;
   }
@@ -1224,22 +967,4 @@ body:has(.bloom-whisper.is-visible) .turn-hint {
     opacity: 1;
     transform: none;
   }
-}
-
-/* Faint linen texture on the open letter */
-.letter-modal::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  pointer-events: none;
-  z-index: 0;
-  opacity: 0.035;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.82' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
-  background-repeat: repeat;
-}
-
-.letter-modal > * {
-  position: relative;
-  z-index: 1;
 }

@@ -23,7 +23,7 @@
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='30' fill='%23000000'/%3E%3Cpath d='M32 10c5 8 7 15 0 22-7-7-5-14 0-22zm0 44c-5-8-7-15 0-22 7 7 5 14 0 22zM10 32c8-5 15-7 22 0-7 7-14 5-22 0zm44 0c-8 5-15 7-22 0 7-7 14-5 22 0z' fill='%23ff7eb3'/%3E%3Ccircle cx='32' cy='32' r='4.5' fill='%23ffd27d'/%3E%3C/svg%3E">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;1,400;1,500&family=JetBrains+Mono:wght@400;500&family=Plus+Jakarta+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;1,400;1,500&family=JetBrains+Mono:wght@500&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="./styles.css">
 </head>
 <body>
@@ -52,9 +52,7 @@
   </main>
 
   <header class="hero-header">
-    <p id="hero-eyebrow" class="hero-eyebrow">A Little Garden, Just For You</p>
     <h1 id="hero-title" class="hero-title">For My Love</h1>
-    <p id="hero-subtitle" class="hero-subtitle">Pink oriental lilies wrapped in violet &amp; a note tucked inside</p>
   </header>
 
   <div id="bloom-whisper" class="bloom-whisper" role="status" aria-live="polite"></div>
@@ -72,18 +70,18 @@
   <p id="turn-hint" class="turn-hint">swipe to turn the bouquet</p>
 
   <nav class="bottom-bar" aria-label="Bouquet controls">
-    <button id="bloom-again-btn" type="button" class="control-pill">
+    <button id="bloom-again-btn" type="button" class="text-btn">
       <span class="control-icon" aria-hidden="true">↻</span>
       <span>Bloom again</span>
     </button>
-    <button id="open-letter-btn" type="button" class="control-pill control-pill-accent">Open Letter</button>
+    <button id="open-letter-btn" type="button" class="primary-btn">Open the letter</button>
   </nav>
 
   <aside id="music-dock" class="music-dock is-collapsed" aria-label="Music player">
     <div id="music-panel" class="music-panel" hidden>
       <div id="music-embed-slot" class="music-embed-slot"></div>
     </div>
-    <button id="music-toggle-btn" type="button" class="music-toggle-btn" aria-expanded="false">
+    <button id="music-toggle-btn" type="button" class="text-btn music-toggle-btn" aria-expanded="false">
       <span class="music-note-icon" aria-hidden="true">♪</span>
       <span id="music-track-label" class="music-track-label">Our Song</span>
     </button>
@@ -96,7 +94,7 @@
           <span id="letter-occasion" class="letter-occasion"></span>
           <span id="letter-date" class="letter-date"></span>
         </div>
-        <button id="letter-close-btn" type="button" class="letter-close-btn" aria-label="Close letter">Close ✕</button>
+        <button id="letter-close-btn" type="button" class="letter-close-btn" aria-label="Close letter">Close</button>
       </div>
 
       <pre id="letter-frame-top" class="ascii-frame" aria-hidden="true"></pre>
@@ -111,9 +109,9 @@
       <p id="letter-postscript" class="letter-postscript"></p>
       <pre id="letter-frame-bottom" class="ascii-frame" aria-hidden="true"></pre>
       <div id="letter-nav" class="letter-nav" hidden>
-        <button id="letter-prev-btn" type="button" class="letter-nav-btn" aria-label="Previous page">← Back</button>
+        <button id="letter-prev-btn" type="button" class="letter-nav-btn">Previous page</button>
         <span id="letter-counter" class="letter-counter"></span>
-        <button id="letter-next-btn" type="button" class="letter-nav-btn" aria-label="Next page">Next →</button>
+        <button id="letter-next-btn" type="button" class="letter-nav-btn">Next page</button>
       </div>
     </article>
   </div>
