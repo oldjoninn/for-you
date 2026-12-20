@@ -16,7 +16,7 @@ Once the bouquet has bloomed, she can:
 - **Zoom in and out.** Pinch on a phone, or use the scroll wheel or a trackpad pinch on a computer, from about 0.6× to 3×. The `+` and `-` keys work too.
 - **Tap the lilies.** Each open lily shows one of five short messages, and five dots track which ones she's found. Finding all five sets off a shower of stardust and a final message. The closed buds have a message of their own.
 - **Tap a butterfly.** Five small butterflies with pink and purple heart-shaped wings circle the bouquet. A tapped one darts away and comes back.
-- **Open the letter.** Tapping the envelope or **Open Letter** turns the bouquet to face her, opens the envelope and shows the letter. Long letters are split into pages; she can move between them with **← Back** and **Next →**, a sideways swipe on a phone, or the arrow keys. Tapping the page shows all of its text at once instead of line by line. **Esc** or **Close** puts the letter away.
+- **Open the letter.** Tapping the envelope or **Open the letter** turns the bouquet to face her, opens the envelope and shows the letter on a sheet of pink paper. Long letters are split into pages; she can move between them with **Previous page** and **Next page**, a sideways swipe on a phone, or the arrow keys. Tapping the page shows all of its text at once instead of line by line. **Esc** or **Close** puts the letter away.
 - **Play our song.** The music button opens a Spotify or YouTube player.
 - **Watch it again.** **Bloom again** replays the whole animation.
 
@@ -28,8 +28,8 @@ Open [`config.js`](./config.js), change the text inside `window.BOUQUET_CONFIG` 
 
 | Field | What it controls |
 |---|---|
-| `pageTitle`, `headerEyebrow`, `headerSubtitle` | Browser tab title and the lines above and below the heading |
-| `recipient` | The name in the "For …" heading and on the intro screen |
+| `pageTitle`, `headerEyebrow`, `headerSubtitle` | Browser tab title, and the lines above and below the heading on the intro screen |
+| `recipient` | The name in the "For …" heading, on the intro screen and above the bouquet |
 | `sender`, `occasion` | Shown at the top of the letter |
 | `letter.date` | Optional date next to the occasion, such as `"December 18, 2026"` |
 | `letter.greeting`, `letter.closing`, `letter.signature`, `letter.postscript` | The opening line, sign-off and P.S. |
@@ -97,6 +97,15 @@ The site is hosted on GitHub Pages, which on a free account only works while the
 **Manual:** `npm run deploy` builds the site and pushes it to a `gh-pages` branch. To serve from that branch, set **Source** to **Deploy from a branch** and pick `gh-pages` and `/ (root)`.
 
 The site is served from `/for-you/`. If the repo is renamed, update `base` in [`vite.config.js`](./vite.config.js) and the `og:url` and `og:image` links in [`index.html`](./index.html).
+
+## Design notes
+
+The bouquet is the only loud thing on the page; everything around it stays quiet. If you change the styling, these are the rules [`styles.css`](./styles.css) follows:
+
+- **Colors** come from the bouquet: night sky `#0d0618`, lily pink `#ff78bd` (only for the main button), and for the letter, pink paper `#f8e7ee` with plum ink `#3b1434`. Gold `#ffd27d` is kept for the moment all five messages are found.
+- **Type** is Cormorant Garamond for all text and JetBrains Mono only for the ASCII art. Sizes step by 1.25 (the `--step-*` variables).
+- **Buttons**: one filled pink button per screen ("Tap to bloom", "Open the letter"); everything else is underlined text. Every button is at least 44px tall for thumbs.
+- **One message at a time** sits above the buttons: the bloom caption, the swipe hint, a lily message or the found dots.
 
 ## How it's built
 

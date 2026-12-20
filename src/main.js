@@ -305,7 +305,7 @@ function renderNote(index, immediateReveal = false) {
   if (letterNav && letterCounter) {
     if (total > 1) {
       letterNav.hidden = false;
-      letterCounter.textContent = `${currentNoteIndex + 1} / ${total}`;
+      letterCounter.textContent = `Page ${currentNoteIndex + 1} of ${total}`;
       if (letterPrevBtn) {
         letterPrevBtn.disabled = isFirst;
       }
@@ -495,7 +495,7 @@ function updateBloomCaption() {
 
   const nextText = bloomTime < 7.6
     ? 'Growing something for you…'
-    : 'Tap a lily · Open the tucked letter';
+    : 'Tap a lily, or open the letter';
 
   if (bloomCaption.textContent !== nextText) {
     bloomCaption.textContent = nextText;
@@ -1601,7 +1601,12 @@ function initMusicPlayer() {
 
   if (musicTrackLabel) {
     if (music.title && music.artist) {
-      musicTrackLabel.textContent = `${music.title} — ${music.artist}`;
+      const titleEl = document.createElement('span');
+      titleEl.textContent = music.title;
+      const artistEl = document.createElement('span');
+      artistEl.className = 'music-artist';
+      artistEl.textContent = music.artist;
+      musicTrackLabel.replaceChildren(titleEl, ' ', artistEl);
     } else {
       musicTrackLabel.textContent = music.title || music.label || 'Our Song';
     }
@@ -2152,6 +2157,10 @@ function bindEvents() {
 // ---------------------------------------------------------------------------
 // Startup and debug handle
 // ---------------------------------------------------------------------------
+// the canvas focus ring only shows for keyboard users, not after a tap
+window.addEventListener('keydown', () => document.body.classList.add('uses-keyboard'), true);
+window.addEventListener('pointerdown', () => document.body.classList.remove('uses-keyboard'), true);
+
 initCopy();
 initIntroOverlay();
 initBouquetStage();
