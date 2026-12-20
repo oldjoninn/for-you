@@ -1,6 +1,5 @@
 /* ==========================================================================
-   Pure Black Full-Viewport Dense-ASCII Stargazer Lily Bouquet
-   Minimal Floating Editorial Chrome & Romantic Letter Modal
+   For You: full-screen ASCII lily bouquet, floating controls and the letter
    ========================================================================== */
 
 :root {
@@ -61,7 +60,7 @@ body {
 }
 
 /* ==========================================================================
-   Opening Entrance Overlay ("Tap to bloom")
+   Intro overlay ("Tap to bloom")
    ========================================================================== */
 .intro-overlay {
   position: fixed;
@@ -167,7 +166,7 @@ body {
   outline-offset: 4px;
 }
 
-/* Keep stage chrome hidden until "Tap to bloom" dismisses the intro veil */
+/* Keep the controls hidden until "Tap to bloom" dismisses the intro */
 body:has(.intro-overlay:not(.is-dismissed)) .hero-header,
 body:has(.intro-overlay:not(.is-dismissed)) .bottom-bar,
 body:has(.intro-overlay:not(.is-dismissed)) .music-dock,
@@ -186,7 +185,7 @@ body:has(.intro-overlay:not(.is-dismissed)) .turn-hint {
   transition: opacity 0.6s ease, visibility 0.6s ease;
 }
 
-/* Clean poster framing when capturing ?og=1 Open Graph card */
+/* Still frame for capturing the ?og=1 link preview image */
 body.is-og-capture .intro-overlay,
 body.is-og-capture .bottom-bar,
 body.is-og-capture .music-dock,
@@ -202,7 +201,7 @@ body.is-og-capture .hero-header {
 }
 
 /* ==========================================================================
-   Full-Viewport Interactive Dense-ASCII Bouquet Canvas
+   Bouquet canvas
    ========================================================================== */
 .bouquet-stage {
   position: fixed;
@@ -281,7 +280,7 @@ body.is-og-capture .hero-header {
 }
 
 /* ==========================================================================
-   Minimal Floating Editorial Header (Non-Blocking Overlay)
+   Header (overlay that doesn't block input)
    ========================================================================== */
 .hero-header {
   position: fixed;
@@ -333,7 +332,7 @@ body.is-og-capture .hero-header {
 }
 
 /* ==========================================================================
-   Bloom Whisper Floating Toast
+   Lily whisper toast
    ========================================================================== */
 .bloom-whisper {
   position: fixed;
@@ -385,7 +384,7 @@ body.is-og-capture .hero-header {
 }
 
 /* ==========================================================================
-   Dynamic Blooming Caption
+   Bloom caption
    ========================================================================== */
 .bloom-caption {
   position: fixed;
@@ -478,7 +477,7 @@ body:has(.whisper-progress.is-visible) .bloom-whisper {
 }
 
 /* ==========================================================================
-   First Time Swipe To Turn Hint
+   First-visit swipe hint
    ========================================================================== */
 .turn-hint {
   position: fixed;
@@ -551,7 +550,7 @@ body:has(.bloom-whisper.is-visible) .turn-hint {
 }
 
 /* ==========================================================================
-   Compact Floating Bottom Controls Bar
+   Bottom controls
    ========================================================================== */
 .bottom-bar {
   position: fixed;
@@ -651,7 +650,7 @@ body:has(.bloom-whisper.is-visible) .turn-hint {
 }
 
 /* ==========================================================================
-   Music Mini-Player Dock (Pure-Black Glass)
+   Music player dock
    ========================================================================== */
 .music-dock {
   position: fixed;
@@ -756,7 +755,7 @@ body:has(.bloom-whisper.is-visible) .turn-hint {
 }
 
 /* ==========================================================================
-   Romantic Obsidian & Champagne-Rose Stationery Letter Modal
+   Letter modal
    ========================================================================== */
 .letter-backdrop {
   position: fixed;
@@ -1075,7 +1074,7 @@ body:has(.bloom-whisper.is-visible) .turn-hint {
 }
 
 /* ==========================================================================
-   Mobile & Compact Viewport Refinements (375px+)
+   Small screens (375px and up)
    ========================================================================== */
 @media (max-width: 760px) {
   .hero-header {
@@ -1172,7 +1171,7 @@ body:has(.bloom-whisper.is-visible) .turn-hint {
 }
 
 /* ==========================================================================
-   Reduced Motion Respect
+   Reduced motion
    ========================================================================== */
 @media (prefers-reduced-motion: reduce) {
   .bouquet-stage::before {
@@ -1227,7 +1226,7 @@ body:has(.bloom-whisper.is-visible) .turn-hint {
   }
 }
 
-/* Subtle linen stationery texture on opened letter modal */
+/* Faint linen texture on the open letter */
 .letter-modal::before {
   content: "";
   position: absolute;

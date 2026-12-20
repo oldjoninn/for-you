@@ -10,7 +10,6 @@ import {
 import { createAsciiRenderer } from './asciiRenderer.js';
 
 const config = window.BOUQUET_CONFIG || {};
-const art = window.BOUQUET_ART || {};
 const DEFAULT_LETTER_FRAME = {
   top: '.~*~.  ---===( @}-;-  *  -;-{@ )===---  .~*~.',
   bottom: "'~*~*' ---===(   ~  . * .  ~   )===--- '*~*~'",
@@ -143,7 +142,7 @@ let targetParallaxX = 0;
 let targetParallaxY = 0;
 let pointerParallaxActive = false;
 
-// Swipe-to-rustle damped harmonic spring
+// Breeze spring for fast drags
 let breezeX = 0;
 let breezeY = 0;
 let breezeVx = 0;
@@ -249,7 +248,7 @@ function getLetterPages() {
 }
 
 // ---------------------------------------------------------------------------
-// 1. Initialize Page, Intro & Keepsake Letter Copy
+// 1. Page text, intro and letter content
 // ---------------------------------------------------------------------------
 function renderNote(index, immediateReveal = false) {
   const letter = config.letter || {};
@@ -336,7 +335,7 @@ function renderNote(index, immediateReveal = false) {
   }
 }
 
-// turn the letter by one page and replay the gentle line reveal
+// turn the letter by one page and replay the line reveal
 function turnLetterPage(delta) {
   const total = getLetterPages().length;
   const next = clamp(currentNoteIndex + delta, 0, total - 1);
@@ -389,7 +388,7 @@ function initCopy() {
     introNote.textContent = config.headerSubtitle;
   }
 
-  const frame = art.letterFrame || DEFAULT_LETTER_FRAME;
+  const frame = DEFAULT_LETTER_FRAME;
   if (letterFrameTop && frame.top) {
     letterFrameTop.textContent = frame.top;
   }
@@ -401,7 +400,7 @@ function initCopy() {
 }
 
 // ---------------------------------------------------------------------------
-// 2. Intro Overlay, Modal Accessibility & Dynamic Blooming Caption
+// 2. Intro overlay, modal focus handling and bloom caption
 // ---------------------------------------------------------------------------
 function setBackgroundInert(inert) {
   const targets = [
@@ -576,7 +575,7 @@ function startBloomFromIntro() {
 }
 
 // ---------------------------------------------------------------------------
-// 3. Dense-ASCII Bouquet Render Loop, Breeze Spring & Envelope Tweens
+// 3. Render loop, breeze spring and envelope tweens
 // ---------------------------------------------------------------------------
 function getRenderTime() {
   if (isOgMode || prefersReducedMotion()) {
@@ -1089,7 +1088,7 @@ function tick(now) {
     parallaxX += (targetParallaxX - parallaxX) * damp;
     parallaxY += (targetParallaxY - parallaxY) * damp;
 
-    // Damped harmonic spring for tactile swipe-to-rustle breeze wave
+    // Damped spring for the breeze wave that fast drags set off
     if (breezeX !== 0 || breezeY !== 0 || breezeVx !== 0 || breezeVy !== 0) {
       const accelX = -22 * breezeX - 4.6 * breezeVx;
       const accelY = -22 * breezeY - 4.6 * breezeVy;
@@ -1175,7 +1174,7 @@ function initBouquetStage() {
 }
 
 // ---------------------------------------------------------------------------
-// 4. Bloom Whispers, Celebration Easter Egg & Bouquet Replay
+// 4. Lily whispers, the all-found celebration and replay
 // ---------------------------------------------------------------------------
 function clearCelebrationTimers() {
   if (celebrationTimer) {
@@ -1263,7 +1262,7 @@ function triggerAllWhispersCelebration() {
     }
   }
 
-  const msg = config.allWhispersFound || 'You found every hidden whisper ♥ — every petal was made for you.';
+  const msg = config.allWhispersFound || 'You found every hidden whisper ♥ Every petal was made for you.';
   showWhisperText(msg, { duration: CELEBRATION_WHISPER_MS, celebration: true });
 }
 
@@ -1299,7 +1298,7 @@ function replayBloom() {
 }
 
 // ---------------------------------------------------------------------------
-// 5. Letter Modal Open / Close State Machine
+// 5. Letter open and close sequence
 // ---------------------------------------------------------------------------
 function clearLineTimers() {
   for (let i = 0; i < lineTimers.length; i += 1) {
@@ -1433,14 +1432,14 @@ async function openLetter(triggerType) {
     // 1. Turn back to the front so the envelope faces the viewer before it opens
     await easeRotationToFront();
 
-    // 2. Envelope flap lifts open + wax seal breaks
+    // 2. Envelope flap lifts and the wax seal breaks
     triggerEnvelopeRipple();
     await animateEnvelopeOpen(1, ENVELOPE_OPEN_MS);
 
-    // 3. Ivory mini-sheet rises clearly out of the envelope slot
+    // 3. The small letter sheet rises out of the envelope
     await animateLetterRise(1, LETTER_RISE_MS);
 
-    // 4. Reveal HTML letter modal & stagger paragraphs
+    // 4. Show the HTML letter and stagger its paragraphs
     letterBackdrop.hidden = false;
     void letterModal.offsetWidth;
     letterModal.classList.add('is-open');
@@ -1502,7 +1501,7 @@ async function closeLetter() {
     updateWhisperProgress();
     updateTurnHint();
 
-    // 2. Tuck mini-sheet smoothly down, then fold envelope flap closed (skip if hidden)
+    // 2. Tuck the sheet down, then fold the flap closed (skipped if hidden)
     if (model && model.isEnvelopeVisible(bloomTime)) {
       await animateLetterRise(0, LETTER_TUCK_MS);
       await animateEnvelopeOpen(0, ENVELOPE_CLOSE_MS);
@@ -1526,7 +1525,7 @@ async function closeLetter() {
 }
 
 // ---------------------------------------------------------------------------
-// 6. Music Mini-Player (#music-dock)
+// 6. Music player (#music-dock)
 // ---------------------------------------------------------------------------
 function parseMusicEmbed(rawUrl) {
   if (!rawUrl || typeof rawUrl !== 'string') {
@@ -1634,7 +1633,7 @@ function initMusicPlayer() {
 }
 
 // ---------------------------------------------------------------------------
-// 7. Canvas Pointer, Swipe-to-Rustle Breeze, Tilt & UI Event Wiring
+// 7. Pointer input, breeze, tilt and UI event wiring
 // ---------------------------------------------------------------------------
 function updateParallaxFromClient(clientX, clientY) {
   if (!bouquetCanvas || prefersReducedMotion()) {
@@ -1692,7 +1691,7 @@ function handleCanvasTap(clientX, clientY) {
   } else if (id === ID.BUD) {
     renderer.ripple(cell.x, cell.y);
     showWhisperText(
-      config.budWhisper || 'Still blooming—just like everything ahead of us.',
+      config.budWhisper || 'Still blooming, like everything ahead of us.',
       { duration: WHISPER_DURATION_MS, celebration: false }
     );
   } else if (id === ID.BUTTERFLY) {
@@ -1945,7 +1944,7 @@ function bindCanvasEvents() {
     }
   });
 
-  // Subtle passive device tilt parallax on mobile (never requests intrusive iOS permission)
+  // Small parallax from device tilt on phones; never asks for the iOS motion permission
   if (
     typeof window !== 'undefined' &&
     'DeviceOrientationEvent' in window &&
@@ -2151,7 +2150,7 @@ function bindEvents() {
 }
 
 // ---------------------------------------------------------------------------
-// Bootstrap & Debug Handle
+// Startup and debug handle
 // ---------------------------------------------------------------------------
 initCopy();
 initIntroOverlay();
