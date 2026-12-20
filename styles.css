@@ -1,5 +1,5 @@
 /* ==========================================================================
-   For You: full-screen ASCII lily bouquet, quiet controls, a paper letter
+   For You: a garden of full-screen ASCII bouquets, quiet controls, a paper letter
    ========================================================================== */
 
 :root {
@@ -243,7 +243,7 @@ body:has(.intro-overlay:not(.is-dismissed)) .bloom-caption,
 body:has(.intro-overlay:not(.is-dismissed)) .bloom-whisper,
 body:has(.intro-overlay:not(.is-dismissed)) .whisper-progress,
 body:has(.intro-overlay:not(.is-dismissed)) .turn-hint,
-body:has(.intro-overlay:not(.is-dismissed)) .back-to-start,
+body:has(.intro-overlay:not(.is-dismissed)) .top-icon,
 body:has(.intro-overlay:not(.is-dismissed)) .garden-nav-btn {
   opacity: 0 !important;
   visibility: hidden !important;
@@ -253,7 +253,7 @@ body:has(.intro-overlay:not(.is-dismissed)) .garden-nav-btn {
 .hero-header,
 .bottom-bar,
 .music-dock,
-.back-to-start,
+.top-icon,
 .garden-nav-btn {
   transition: opacity 0.6s ease, visibility 0.6s ease;
 }
@@ -266,7 +266,7 @@ body.is-og-capture .bloom-caption,
 body.is-og-capture .turn-hint,
 body.is-og-capture .bloom-whisper,
 body.is-og-capture .whisper-progress,
-body.is-og-capture .back-to-start,
+body.is-og-capture .top-icon,
 body.is-og-capture .garden-nav-btn {
   display: none !important;
 }
@@ -370,7 +370,9 @@ body.is-og-capture .hero-header {
   left: 50%;
   transform: translateX(-50%);
   z-index: 10;
-  width: min(560px, calc(100vw - 28px));
+  /* the heading stays between the two corner icons and wraps before it reaches them */
+  width: min(560px, calc(100vw - 2 * (44px + 16px)));
+  text-wrap: balance;
   text-align: center;
   pointer-events: none;
   user-select: none;
@@ -387,14 +389,56 @@ body.is-og-capture .hero-header {
 }
 
 /* ==========================================================================
-   Back to start, and the arrows between bouquets
+   Corner icons (back to start, all bouquets) and the arrows between bouquets
    ========================================================================== */
-.back-to-start {
+.icon-btn {
+  appearance: none;
+  display: inline-grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: var(--moon);
+  cursor: pointer;
+  transition: color 0.18s ease;
+}
+
+.icon-btn svg {
+  width: 24px;
+  height: 24px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  /* a soft dark halo keeps the thin lines readable over bright petals */
+  filter: drop-shadow(0 0 3px rgba(13, 6, 24, 0.9));
+}
+
+.icon-btn:hover {
+  color: var(--petal-soft);
+}
+
+.icon-btn:focus-visible {
+  outline: 2px solid var(--moon);
+  outline-offset: 0;
+}
+
+.top-icon {
   position: fixed;
-  top: max(6px, env(safe-area-inset-top));
-  left: max(6px, env(safe-area-inset-left));
+  top: max(8px, env(safe-area-inset-top));
   z-index: 26;
-  font-size: var(--step-0);
+}
+
+.top-icon-start {
+  left: max(8px, env(safe-area-inset-left));
+}
+
+.top-icon-grid {
+  right: max(8px, env(safe-area-inset-right));
 }
 
 .garden-nav-btn {
@@ -457,6 +501,128 @@ body.is-og-capture .hero-header {
   outline: 2px solid var(--moon);
   outline-offset: 2px;
   border-radius: 4px;
+}
+
+/* ==========================================================================
+   The garden grid: every bouquet as a small live tile
+   ========================================================================== */
+.garden-grid {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  background: var(--night);
+  opacity: 0;
+  transition: opacity 0.28s ease;
+}
+
+.garden-grid.is-open {
+  opacity: 1;
+}
+
+.garden-grid-panel {
+  width: min(920px, 100%);
+  margin: 0 auto;
+  padding:
+    0
+    max(16px, env(safe-area-inset-right))
+    max(28px, env(safe-area-inset-bottom))
+    max(16px, env(safe-area-inset-left));
+}
+
+/* the title and Close stay at the top while the tiles scroll under them */
+.garden-grid-head {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  min-height: 44px;
+  margin-bottom: 1rem;
+  padding: max(14px, env(safe-area-inset-top)) 0 0.75rem;
+  background: var(--night);
+}
+
+.garden-grid-title {
+  margin: 0;
+  font-weight: 500;
+  font-size: var(--step-3);
+  line-height: 1.1;
+  color: var(--moon);
+}
+
+.garden-grid-close {
+  margin-right: -0.75rem;
+}
+
+.garden-grid-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(190px, 42vw), 1fr));
+  gap: 1.75rem 1rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.garden-tile {
+  appearance: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 100%;
+  padding: 0.25rem 0.25rem 0.5rem;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--moon);
+  font-family: var(--font-serif);
+  text-align: center;
+  cursor: pointer;
+}
+
+.garden-tile-art {
+  display: block;
+  width: 100%;
+  aspect-ratio: 4 / 5;
+  transition: transform 0.3s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.garden-tile:hover .garden-tile-art {
+  transform: translateY(-3px);
+}
+
+.garden-tile-occasion {
+  margin-top: 0.5rem;
+  font-size: var(--step-1);
+  font-weight: 500;
+  line-height: 1.15;
+}
+
+.garden-tile-date {
+  margin-top: 0.15rem;
+  font-style: italic;
+  font-size: var(--step-0);
+  color: var(--moon-muted);
+}
+
+/* the bouquet she is looking at now gets a pink underline */
+.garden-tile[aria-current="true"] .garden-tile-occasion {
+  text-decoration: underline;
+  text-decoration-color: var(--petal);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.25em;
+}
+
+.garden-tile.is-locked .garden-tile-date {
+  color: var(--petal-soft);
+}
+
+.uses-keyboard .garden-tile:focus-visible {
+  outline: 2px solid var(--moon);
+  outline-offset: 2px;
 }
 
 /* ==========================================================================
@@ -1011,10 +1177,12 @@ body:has(.whisper-progress.is-visible) .turn-hint {
     --bar-bottom: var(--safe-bottom);
   }
 
-  /* the heading sits under "Back to start" so long headings never collide */
   .hero-header {
-    top: calc(max(6px, env(safe-area-inset-top)) + 40px);
-    width: calc(100vw - 24px);
+    top: max(16px, env(safe-area-inset-top));
+  }
+
+  .hero-title {
+    font-size: var(--step-2);
   }
 
   .garden-nav-label {
@@ -1071,7 +1239,10 @@ body:has(.whisper-progress.is-visible) .turn-hint {
   .control-icon,
   .bottom-bar,
   .bouquet-canvas,
-  .back-to-start,
+  .top-icon,
+  .icon-btn,
+  .garden-grid,
+  .garden-tile,
   .garden-nav-btn,
   .garden-nav-chevron,
   .music-dock,

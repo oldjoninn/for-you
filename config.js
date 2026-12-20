@@ -23,16 +23,91 @@ window.BOUQUET_CONFIG = {
   //   occasion   shown on the arrows and at the top of its letter
   //   heading    shown above the bouquet
   //   opensOn    "YYYY-MM-DD". Until that day (by her phone's date) the bouquet
-  //              stays in closed buds with "Opens <date>" under it, and its
-  //              letter and song stay hidden. Leave it out to keep it always open.
+  //              is an empty wrap with "Opens <date>" under it, and its letter
+  //              and song stay hidden. Leave it out to keep it always open.
   //              Add ?preview=1 to the address to open every bouquet early.
-  //   flower     which flower to draw. Only "lily" exists so far; until the
-  //              poinsettias and peonies are built, those bouquets draw lilies.
+  //   flower     "lily", "poinsettia", "peony", or "none" for an empty wrap
+  //              with only the ribbon and the letter.
+  //   palette    wrap and ribbon colors: "violet", "christmas", "valentine" or
+  //              "monthsary". Leave it out to use the flower's own colors.
   //   letter, bloomWhispers, budWhisper, allWhispersFound, music
   //              the same fields for each bouquet; see the birthday one below.
+  //              Bouquets with flower "none" skip bloomWhispers, budWhisper
+  //              and allWhispersFound, since there's nothing to tap.
   //
-  // After "Tap to bloom" she lands on the most recent bouquet that's open.
+  // Keep them in date order. After "Tap to bloom" she lands on the most recent
+  // bouquet that's open, and the grid button at the top right shows them all.
   bouquets: [
+    // Monthsaries: one on the 6th of every month, counting from September 6, 2026
+    {
+      id: "monthsary-1",
+      occasion: "1st Monthsary",
+      heading: "Happy 1st monthsary, My Love",
+      opensOn: "2026-10-06",
+      flower: "none",
+      palette: "monthsary",
+      letter: {
+        date: "October 6, 2026",
+        greeting: "Dearest,",
+        pages: [
+          [
+            "Your 1st monthsary letter goes here."
+          ]
+        ],
+        closing: "With all my heart,",
+        signature: "Yours Always",
+        postscript: "",
+        photo: { src: "", caption: "" }
+      },
+      music: { enabled: false, label: "Our Song", title: "", artist: "", url: "" }
+    },
+
+    {
+      id: "monthsary-2",
+      occasion: "2nd Monthsary",
+      heading: "Happy 2nd monthsary, My Love",
+      opensOn: "2026-11-06",
+      flower: "none",
+      palette: "monthsary",
+      letter: {
+        date: "November 6, 2026",
+        greeting: "Dearest,",
+        pages: [
+          [
+            "Your 2nd monthsary letter goes here."
+          ]
+        ],
+        closing: "With all my heart,",
+        signature: "Yours Always",
+        postscript: "",
+        photo: { src: "", caption: "" }
+      },
+      music: { enabled: false, label: "Our Song", title: "", artist: "", url: "" }
+    },
+
+    {
+      id: "monthsary-3",
+      occasion: "3rd Monthsary",
+      heading: "Happy 3rd monthsary, My Love",
+      opensOn: "2026-12-06",
+      flower: "none",
+      palette: "monthsary",
+      letter: {
+        date: "December 6, 2026",
+        greeting: "Dearest,",
+        pages: [
+          [
+            "Your 3rd monthsary letter goes here."
+          ]
+        ],
+        closing: "With all my heart,",
+        signature: "Yours Always",
+        postscript: "",
+        photo: { src: "", caption: "" }
+      },
+      music: { enabled: false, label: "Our Song", title: "", artist: "", url: "" }
+    },
+
     {
       id: "christmas",
       occasion: "Christmas",
@@ -59,7 +134,6 @@ window.BOUQUET_CONFIG = {
         "Christmas message 4 goes here.",
         "Christmas message 5 goes here."
       ],
-      budWhisper: "Christmas bud message goes here.",
       allWhispersFound: "Christmas all-found message goes here.",
       // Paste a Spotify or YouTube link into `url` and set `enabled: true`
       music: { enabled: false, label: "Our Song", title: "", artist: "", url: "" }
@@ -128,6 +202,29 @@ window.BOUQUET_CONFIG = {
         artist: "Laufey",
         url: "https://open.spotify.com/track/43iIQbw5hx986dUEZbr3eN"
       }
+    },
+
+    {
+      id: "monthsary-4",
+      occasion: "4th Monthsary",
+      heading: "Happy 4th monthsary, My Love",
+      opensOn: "2027-01-06",
+      flower: "none",
+      palette: "monthsary",
+      letter: {
+        date: "January 6, 2027",
+        greeting: "Dearest,",
+        pages: [
+          [
+            "Your 4th monthsary letter goes here."
+          ]
+        ],
+        closing: "With all my heart,",
+        signature: "Yours Always",
+        postscript: "",
+        photo: { src: "", caption: "" }
+      },
+      music: { enabled: false, label: "Our Song", title: "", artist: "", url: "" }
     },
 
     {
