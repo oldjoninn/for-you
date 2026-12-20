@@ -1,102 +1,78 @@
 # For You
 
-A small website I'm making for my girlfriend: a little garden of bouquets drawn entirely in colored ASCII characters, one for each occasion. Each one blooms on screen, floats in a dark purple night sky, and has a letter from me tucked into the wrapping. Her birthday gets pink Stargazer lilies, Christmas gets poinsettias, Valentine's Day gets peonies, and every monthsary (the 6th of each month) gets an empty wrap with its own letter.
+A static website that draws 3D bouquets in colored ASCII characters. Each bouquet blooms in an animation, can be turned and zoomed, and opens a paged letter. Several bouquets make up a garden that can be browsed with arrows or a grid, and each one can stay locked until a set date.
 
-**Live site:** https://oldjoninn.github.io/for-you/
+All text and content live in [`config.js`](./config.js). The code reads it at runtime, so changing the content never means touching the code.
 
-Everything personal (her name, the letters, the hidden messages and the songs) lives in [`config.js`](./config.js), so changing the words never means touching the code.
+## Stack
 
-## What she sees
+- Plain JavaScript modules, no framework
+- [Vite](https://vite.dev) for the dev server and build, the only dependency
+- WebGL2 (or WebGL1) for the ASCII renderer, with a Canvas2D fallback
+- GitHub Pages for hosting, deployed by GitHub Actions
 
-The page opens on a start page for the whole garden with a "Tap to bloom" button. Tapping it takes her to the most recent bouquet whose date has arrived and starts an 8-second animation. For the birthday: stems and leaves grow, a violet paper cone wraps around them, buds swell, and seven lilies open one after another, with baby's breath, pink waxflower and purple statice in the gaps. A cream envelope with a wax heart seal appears at the ribbon.
+## Project layout
 
-The other bouquets grow the same way with their own flowers and colors:
-
-| Bouquet | Flowers | Wrap and ribbon |
-|---|---|---|
-| Birthday | Seven pink Stargazer lilies, ribbed buds, butterflies | Violet paper, hot pink ribbon |
-| Christmas | Seven poinsettias (red bracts in three star layers around a yellow-green center), white sprigs and red berries | Deep green paper, red ribbon |
-| Valentine's Day | Seven coral-pink peonies (four rings of cupped, ruffled petals), round buds, butterflies | Blush paper, ivory ribbon |
-| Monthsaries | None for now: an empty wrap with the letter | Soft periwinkle paper, dusty rose ribbon |
-
-Once the bouquet has bloomed, she can:
-
-- **Turn it around.** Drag sideways with a finger or mouse to spin it 360°; a flick keeps it spinning for a moment. Dragging up or down tilts it slightly. After about 4 seconds without input it turns slowly on its own.
-- **Zoom in and out.** Pinch on a phone, or use the scroll wheel or a trackpad pinch on a computer, from about 0.6× to 3×. The `+` and `-` keys work too.
-- **Tap the flowers.** Each open lily, poinsettia or peony shows one of five short messages, and five dots track which ones she's found. Finding all five sets off a shower of stardust and a final message. The closed buds have a message of their own.
-- **Tap a butterfly.** Five small butterflies with pink and purple heart-shaped wings circle the lilies and the peonies. A tapped one darts away and comes back.
-- **Open the letter.** Tapping the envelope or **Open the letter** turns the bouquet to face her, opens the envelope and shows the letter on a sheet of pink paper. Long letters are split into pages; she can move between them with **Previous page** and **Next page**, a sideways swipe on a phone, or the arrow keys. Tapping the page shows all of its text at once instead of line by line. **Esc** or **Close** puts the letter away.
-- **Play our song.** The music button opens a Spotify or YouTube player.
-- **Watch it again.** **Bloom again** replays the whole animation.
-- **Visit the other bouquets.** The arrows on the left and right edges step through the garden in date order, labelled with the neighbouring occasion. They stop at each end. The current bouquet fades out and the next one blooms. Swiping still turns the bouquet; only the arrows change bouquets. Messages she has found are remembered per bouquet until she closes the page.
-- **See the whole garden.** The grid icon in the top-right corner opens every bouquet at once as small turning ASCII bouquets, each with its occasion and date underneath. The one she's on is underlined. Tapping a tile goes to that bouquet; **Close** or **Esc** goes back.
-- **Go back to the start.** The house icon in the top-left corner returns to the "Tap to bloom" page and stops the song.
-
-Each bouquet stays locked until its date, by her phone's own clock. A locked bouquet has no flowers yet: only its wrapping paper and ribbon form, in its own colors, with "Opens January 4" (or its date) at the bottom. Tapping the wrap says when the flowers arrive. Its letter and song stay hidden. From that day on it's open for good.
-
-"Tap to bloom", "Bloom again" and the arrows always play the bloom animation, because she asked for it by tapping, even if her device prefers reduced motion. Under reduced motion the rest of the page stays still: no drifting, auto-turning or flick spin, though she can still turn the bouquet by dragging. If WebGL isn't available, it falls back to a plain Canvas2D renderer.
-
-## Editing `config.js`
-
-Open [`config.js`](./config.js), change the text inside `window.BOUQUET_CONFIG` and commit.
-
-The fields at the top are shared by the whole garden:
-
-| Field | What it controls |
+| Path | What it is |
 |---|---|
-| `pageTitle`, `headerEyebrow`, `headerSubtitle` | Browser tab title, and the lines above and below the heading on the start page |
-| `recipient` | The name in the "For …" heading on the start page, and the heading above a bouquet that sets no `heading` of its own |
-| `sender` | The letter signature when a letter sets none |
-| `bouquets` | The list of bouquets, in date order: the order the arrows and the grid follow |
+| [`index.html`](./index.html) | Page markup: start page, canvas, top bar icons, arrows, bottom controls, letter dialog, grid dialog, music dock |
+| [`config.js`](./config.js) | All content: shared fields and the list of bouquets. Loaded as a plain script that sets `window.BOUQUET_CONFIG` |
+| [`styles.css`](./styles.css) | All styling, built on CSS custom properties |
+| [`src/main.js`](./src/main.js) | App logic: start page, garden state and date locks, render loop, input, letter, music player, grid |
+| [`src/bouquetModel.js`](./src/bouquetModel.js) | 3D bouquet model and software rasterizer |
+| [`src/asciiRenderer.js`](./src/asciiRenderer.js) | Turns the model's color grid into ASCII characters on screen |
+| [`src/gardenTiles.js`](./src/gardenTiles.js) | Small ASCII renders for the grid tiles |
+| [`vite.config.js`](./vite.config.js) | Build config and the plugin that copies `config.js` and fills the page meta tags |
+| [`scripts/deploy-gh-pages.mjs`](./scripts/deploy-gh-pages.mjs) | Manual deploy to a `gh-pages` branch |
+| [`.github/workflows/deploy.yml`](./.github/workflows/deploy.yml) | Automatic deploy on every push to `main` |
+| `public/` | Static files copied as-is, such as the link preview image and letter photos |
 
-Each entry in `bouquets` has:
+## How it renders
 
-| Field | What it controls |
+1. **Model** ([`src/bouquetModel.js`](./src/bouquetModel.js)). `createBouquetModel()` builds each frame from parametric meshes: stems, leaves, a pleated paper cone, a satin ribbon and bow, flower heads, filler sprigs, butterflies and an envelope. A small triangle rasterizer with a per-cell Z-buffer draws them into a `cols × rows` color buffer and a matching ID buffer, which marks what each cell belongs to (a flower, the wrap, the envelope, a butterfly) so taps can be hit-tested.
+   - `render(colorCtx, idCtx, cols, rows, opts)` takes the bloom time `t` (0 to `BLOOM_DURATION`), rotation, zoom, pan, breeze and the envelope state, plus `flower` and `palette`.
+   - Flower heads are pluggable: `HEAD_RENDERERS` maps each name in `FLOWERS` to a function that draws it, and `FLOWER_TRAITS` says what else comes with it (buds, butterflies, leaf shade, filler colors). `"none"` draws only the wrap and ribbon.
+   - `PALETTES` holds the wrap and ribbon colors; `DEFAULT_PALETTE` picks one per flower when a bouquet sets none.
+   - Materials are shaded per cell with two directional lights and a specular term. `PETAL_TINTS` drives a shared petal material from a set of color stops.
+2. **ASCII pass** ([`src/asciiRenderer.js`](./src/asciiRenderer.js)). A fragment shader samples the color grid and picks a glyph from `DENSITY_RAMP` by brightness, from a glyph atlas drawn in JetBrains Mono. It also draws the star field, stardust, hover shimmer and tap ripples. `ASCII_CONFIG` sets grid density for desktop and mobile. `?renderer=2d` or a missing WebGL context switches to a Canvas2D path that draws the same glyphs with `fillText`.
+3. **Grid tiles** ([`src/gardenTiles.js`](./src/gardenTiles.js)). One shared model renders each tile in turn. Glyphs are copied from a pre-drawn atlas straight into the tile's pixels, which is much cheaper than `fillText` per cell. Tiles redraw at about 15 fps while the grid is open, and the main loop pauses meanwhile.
+4. **App** ([`src/main.js`](./src/main.js)). A `requestAnimationFrame` loop advances the bloom, spring-based breeze, auto-turn, flick spin, zoom easing and tweens. It stops while the tab is hidden, and under `prefers-reduced-motion` it only draws when something changes. Bloom replays are the exception: they still animate, because the viewer asked for them.
+
+## Configuration
+
+`config.js` sets `window.BOUQUET_CONFIG`. Shared fields:
+
+| Field | Used for |
 |---|---|
-| `id` | A short name used only in the code and in `?bouquet=` |
-| `occasion` | Shown on the arrows and at the top of its letter |
-| `heading` | Shown above the bouquet, such as `"Happy birthday, My Love"` |
-| `opensOn` | The date it opens, as `"YYYY-MM-DD"`. Leave it out to keep the bouquet always open |
-| `flower` | `"lily"`, `"poinsettia"`, `"peony"`, or `"none"` for an empty wrap with only the ribbon and the letter |
-| `palette` | Wrap and ribbon colors: `"violet"`, `"christmas"`, `"valentine"` or `"monthsary"`. Leave it out to use the flower's own (lily violet, poinsettia christmas, peony valentine, none monthsary) |
-| `letter.date` | Optional date next to the occasion, such as `"January 4, 2027"` |
-| `letter.greeting`, `letter.closing`, `letter.signature`, `letter.postscript` | The opening line, sign-off and P.S. |
-| `letter.pages` | The letter itself (see below) |
-| `letter.photo` | Optional photo and caption in the letter. Put the image file in `public/` and set `src` to something like `"./photo.jpg"` |
-| `bloomWhispers` | The five flower messages (not needed with `flower: "none"`) |
-| `budWhisper` | The message for the closed buds (lilies and peonies have buds; poinsettias don't) |
-| `allWhispersFound` | The message after all five lilies are found |
-| `music` | `enabled`, the `label`, `title` and `artist` shown on the button, and a Spotify or YouTube `url` |
+| `pageTitle` | Browser tab title and link preview title |
+| `headerEyebrow`, `headerSubtitle` | Lines above and below the heading on the start page |
+| `recipient` | Name in the start page heading, and the default bouquet heading |
+| `sender` | Default letter signature |
+| `bouquets` | The bouquets, in date order |
 
-The Christmas, Valentine's Day and monthsary entries hold placeholder text ("Your Christmas letter goes here.") and no song until you fill them in.
+Each entry in `bouquets` overrides the shared fields and adds:
 
-To add the next monthsary, copy the last `monthsary-` entry, place it in date order, and change its `id`, `occasion`, `heading`, `opensOn` and `letter.date`.
+| Field | Used for |
+|---|---|
+| `id` | Internal name, also used by `?bouquet=` |
+| `occasion` | Label on the arrows and grid tiles, and at the top of the letter |
+| `heading` | Heading above the bouquet |
+| `opensOn` | `"YYYY-MM-DD"`. Before that date (by the viewer's clock) the bouquet shows only its wrap and ribbon, and its letter and song are hidden. Leave it out for always open |
+| `flower` | Flower model to draw: a name from `FLOWERS` in `src/bouquetModel.js`, or `"none"` |
+| `palette` | Optional wrap and ribbon colors: a key of `PALETTES`. Defaults to the flower's palette |
+| `letter` | `date`, `greeting`, `pages` (a list of pages, each a list of paragraphs), `closing`, `signature`, `postscript`, and an optional `photo` with `src` and `caption` |
+| `bloomWhispers` | Five messages revealed by tapping flower heads |
+| `budWhisper` | Message for tapping a bud, for flowers that have buds |
+| `allWhispersFound` | Message shown once all five are found |
+| `music` | `enabled`, `label`, `title`, `artist`, and a Spotify or YouTube `url` |
 
-### Writing a long letter
+After the start page, the app lands on the most recent open bouquet. The arrows step through the list in order without wrapping around, and the grid shows the whole list.
 
-`letter.pages` is a list of pages, and each page is a list of paragraphs. Put a page break wherever you want one:
+The build copies `pageTitle`, `recipient` and `headerSubtitle` into the `<title>` and Open Graph tags. The preview image is `public/og-image.png` (1200×630); `?og=1` shows the still frame used to capture it.
 
-```js
-pages: [
-  [
-    "First paragraph on page one.",
-    "Second paragraph on page one.",
-  ],
-  [
-    "Page two starts here.",
-  ],
-],
-```
+## Running locally
 
-The greeting and photo appear on the first page; the closing, signature and P.S. appear on the last. The page buttons only show up when there are two or more pages.
-
-### Link preview
-
-When the link is shared in Messenger or iMessage, the preview uses `public/og-image.png` (1200×630). The build copies `recipient`, `pageTitle` and `headerSubtitle` from `config.js` into the preview text, so the preview stays in sync with the page.
-
-## Running it locally
-
-It's plain JavaScript with Vite as the only dependency. You need Node.js 20.19+ or 22+.
+Requires Node.js 20.19+ or 22+.
 
 ```bash
 npm install
@@ -106,7 +82,7 @@ npm install
 npm run dev
 ```
 
-The dev server reloads when you edit `config.js`. To check the production build:
+The dev server reloads on edits to `config.js`. To check a production build:
 
 ```bash
 npm run build
@@ -118,32 +94,36 @@ npm run preview
 
 The preview runs at http://localhost:4173/for-you/.
 
-A few URL options help with testing: `?preview=1` opens every bouquet regardless of its date, `?bouquet=birthday` (or any `id`) starts on that bouquet, `?autoplay=1` skips the intro, `?renderer=2d` forces the Canvas2D fallback, and `?og=1` shows the still frame used for the link preview image. Options combine with `&`, for example `?preview=1&bouquet=christmas`. Anyone who knows `?preview=1` can see a bouquet early; nothing on the page points to it.
+### URL options
+
+| Option | Effect |
+|---|---|
+| `?preview=1` | Opens every bouquet regardless of its date |
+| `?bouquet=<id>` | Starts on that bouquet |
+| `?autoplay=1` | Skips the start page |
+| `?renderer=2d` | Forces the Canvas2D renderer |
+| `?og=1` | Still frame for the link preview image |
+
+Options combine with `&`. `window.__BOUQUET__` exposes `getState()` and setters for bloom time, rotation, zoom and butterflies, for automated testing.
 
 ## Deploying
 
-The site is hosted on GitHub Pages, which on a free account only works while the repo is public.
+**Automatic:** [`.github/workflows/deploy.yml`](./.github/workflows/deploy.yml) builds and deploys to GitHub Pages on every push to `main`. In **Settings → Pages**, **Source** must be **GitHub Actions**. It can also be run by hand from the Actions tab.
 
-**Automatic (current setup):** [`.github/workflows/deploy.yml`](./.github/workflows/deploy.yml) builds and deploys on every push to `main`. In **Settings → Pages**, **Source** must be set to **GitHub Actions**. You can also start it by hand from **Actions → Deploy to GitHub Pages → Run workflow**.
-
-**Manual:** `npm run deploy` builds the site and pushes it to a `gh-pages` branch. To serve from that branch, set **Source** to **Deploy from a branch** and pick `gh-pages` and `/ (root)`.
+**Manual:** `npm run deploy` builds and pushes `dist/` to a `gh-pages` branch. To serve it, set **Source** to **Deploy from a branch** with `gh-pages` and `/ (root)`.
 
 The site is served from `/for-you/`. If the repo is renamed, update `base` in [`vite.config.js`](./vite.config.js) and the `og:url` and `og:image` links in [`index.html`](./index.html).
 
-## Design notes
+## Styling
 
-The bouquet is the only loud thing on the page; everything around it stays quiet. If you change the styling, these are the rules [`styles.css`](./styles.css) follows:
+- **Type:** Cormorant Garamond for all text, JetBrains Mono only for the ASCII art. Sizes follow a 1.25 ratio (`--step--1` to `--step-5`).
+- **Color tokens** live in `:root` in [`styles.css`](./styles.css): the night background, text, one accent pink for the primary button, and paper and ink colors for the letter.
+- **Controls:** one filled primary button per screen; the rest are underlined text buttons, plus two line icons in the top corners. Every control is at least 44px tall.
+- **Bottom slot:** one message at a time (bloom caption, swipe hint, flower message or progress dots); on a locked bouquet its opening date replaces the buttons.
 
-- **Colors** come from the bouquet: night sky `#0d0618`, lily pink `#ff78bd` (only for the main button), and for the letter, pink paper `#f8e7ee` with plum ink `#3b1434`. Gold `#ffd27d` is kept for the moment all five messages are found.
-- **Type** is Cormorant Garamond for all text and JetBrains Mono only for the ASCII art. Sizes step by 1.25 (the `--step-*` variables).
-- **Buttons**: one filled pink button per screen ("Tap to bloom", "Open the letter"); everything else is underlined text, apart from the two thin line icons in the top corners (home and grid) that keep the heading clear on a phone. Every button is at least 44px tall for thumbs.
-- **One message at a time** sits above the buttons: the bloom caption, the swipe hint, a lily message or the found dots. On a locked bouquet the opening date takes the place of the buttons.
+## Accessibility
 
-## How it's built
-
-- [`src/bouquetModel.js`](./src/bouquetModel.js) builds the bouquet in 3D (stems, leaves, paper cone, ribbon, lilies, poinsettias or peonies, filler flowers, butterflies and envelope) and draws it into a small grid of colors. `BLOOM_DURATION` at the top sets the animation length, and `PALETTES` holds the wrap and ribbon colors.
-- [`src/gardenTiles.js`](./src/gardenTiles.js) draws the small turning bouquets in the garden grid.
-- [`src/asciiRenderer.js`](./src/asciiRenderer.js) turns each grid cell into a colored character with a WebGL shader, and also draws the stars, stardust and tap ripples. `ASCII_CONFIG` and `DENSITY_RAMP` at the top control grid size and which characters are used.
-- [`src/main.js`](./src/main.js) handles the start page, the garden (which bouquet is showing and which are locked), turning, zooming, taps, the letter and the music player. To save battery it stops the animation loop while the tab is hidden, and under reduced motion it only draws a frame when something changes.
-- [`vite.config.js`](./vite.config.js) copies `config.js` into the build unchanged, so it can still be edited after deploying, and fills in the page title and link preview tags from it.
-- [`scripts/deploy-gh-pages.mjs`](./scripts/deploy-gh-pages.mjs) is the `npm run deploy` script.
+- The letter and the grid are modal dialogs with focus trapping, Esc to close, and focus returned to the control that opened them.
+- Focus rings show only for keyboard users (`body.uses-keyboard`).
+- `prefers-reduced-motion` turns off drifting, auto-turn, flick spin and CSS transitions.
+- The canvas has an `aria-label`, and whispers and captions are announced through `aria-live` regions.
