@@ -20,7 +20,7 @@ Once the bouquet has bloomed, she can:
 - **Play our song.** The music button opens a Spotify or YouTube player.
 - **Watch it again.** **Bloom again** replays the whole animation.
 
-If her device asks for reduced motion, the page skips the animation and shows the finished bouquet, which she can still turn by dragging. If WebGL isn't available, it falls back to a plain Canvas2D renderer.
+If her device asks for reduced motion, the intro still shows, but tapping "Tap to bloom" goes straight to the finished bouquet instead of the animation. She can still turn it by dragging. If WebGL isn't available, it falls back to a plain Canvas2D renderer.
 
 ## Editing `config.js`
 
