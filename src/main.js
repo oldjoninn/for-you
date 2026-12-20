@@ -293,6 +293,12 @@ function bouquetFlower(bouquet) {
   return flower === 'none' || FLOWER_NAMES[flower] ? flower : 'lily';
 }
 
+// the bouquet's configured flower regardless of lock state (used for shadowed preview silhouettes)
+function rawBouquetFlower(bouquet) {
+  const flower = bouquet && bouquet.flower;
+  return flower === 'none' || FLOWER_NAMES[flower] ? flower : 'lily';
+}
+
 // wrap colors follow the occasion, so a locked bouquet keeps its own paper
 function bouquetPalette(bouquet) {
   return (bouquet && bouquet.palette) || DEFAULT_PALETTE[bouquet && bouquet.flower] || DEFAULT_PALETTE.lily;
@@ -1953,6 +1959,9 @@ function refreshLockState() {
   scheduleClockCheck();
   if (gardenTileEls.length) {
     updateGardenTileText();
+    if (isGardenGridOpen) {
+      drawGardenTiles(performance.now());
+    }
   }
   updateGardenNav();
   updateIntroMeta();
@@ -3020,6 +3029,36 @@ let gridLastDraw = 0;
 let gridStartTime = 0;
 let gridHideTimer = null;
 
+// earliest upcoming locked bouquet (preferring valid dates over unreadable ones)
+function findNextLockedIndex() {
+  const dated = garden.findIndex((b) => !isBouquetOpen(b) && Boolean(parseDate(b.opensOn)));
+  return dated !== -1 ? dated : garden.findIndex((b) => !isBouquetOpen(b));
+}
+
+function createTileLockIcon() {
+  const wrap = document.createElement('span');
+  wrap.className = 'garden-tile-lock';
+  wrap.setAttribute('aria-hidden', 'true');
+  wrap.hidden = true;
+  const ns = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(ns, 'svg');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('width', '16');
+  svg.setAttribute('height', '16');
+  svg.setAttribute('focusable', 'false');
+  const rect = document.createElementNS(ns, 'rect');
+  rect.setAttribute('x', '5');
+  rect.setAttribute('y', '11');
+  rect.setAttribute('width', '14');
+  rect.setAttribute('height', '10');
+  rect.setAttribute('rx', '2');
+  const shackle = document.createElementNS(ns, 'path');
+  shackle.setAttribute('d', 'M8 11V7a4 4 0 0 1 8 0v4');
+  svg.append(rect, shackle);
+  wrap.append(svg);
+  return wrap;
+}
+
 function buildGardenGrid() {
   if (!gardenGridList || gardenTileEls.length) {
     return;
@@ -3031,9 +3070,13 @@ function buildGardenGrid() {
     btn.type = 'button';
     btn.className = 'garden-tile';
     btn.dataset.index = String(index);
+    const stage = document.createElement('span');
+    stage.className = 'garden-tile-stage';
     const art = document.createElement('canvas');
     art.className = 'garden-tile-art';
     art.setAttribute('aria-hidden', 'true');
+    const lock = createTileLockIcon();
+    stage.append(art, lock);
     const occasion = document.createElement('span');
     occasion.className = 'garden-tile-occasion';
     const date = document.createElement('span');
@@ -3044,15 +3087,18 @@ function buildGardenGrid() {
     badge.className = 'garden-tile-new';
     badge.textContent = 'new';
     badge.setAttribute('aria-hidden', 'true');
-    btn.append(art, badge, occasion, date, countdown);
+    btn.append(stage, badge, occasion, date, countdown);
     btn.addEventListener('click', () => {
+      if (!isBouquetOpen(garden[index])) {
+        return;
+      }
       closeGardenGrid({ restoreFocus: false });
       focusCanvas();
       goToBouquet(index);
     });
     item.append(btn);
     gardenGridList.append(item);
-    return { btn, art, occasion, date, countdown, badge };
+    return { item, btn, stage, art, lock, occasion, date, countdown, badge };
   });
   if (gardenGridList.parentElement && !document.getElementById('garden-grid-foot')) {
     gardenGridList.parentElement.append(buildGridFoot());
@@ -3061,21 +3107,26 @@ function buildGardenGrid() {
 
 // occasion, date and locked state can change while the page is open (midnight)
 function updateGardenTileText() {
+  const nextLockedIndex = findNextLockedIndex();
   gardenTileEls.forEach((tile, index) => {
     const bouquet = garden[index];
     const open = isBouquetOpen(bouquet);
+    const visible = open || index === nextLockedIndex;
     const dateText = formatOpensOn(bouquet);
     const countdown = formatCountdown(bouquet);
     const fresh = isNewBouquet(bouquet);
+    tile.item.hidden = !visible;
+    tile.btn.disabled = !open;
+    tile.lock.hidden = open;
     tile.occasion.textContent = bouquet.occasion || '';
     tile.date.textContent = open ? dateText : `Opens ${dateText}`;
     tile.countdown.textContent = countdown;
     tile.countdown.hidden = !countdown;
     tile.badge.hidden = !fresh;
     tile.btn.classList.toggle('is-locked', !open);
-    tile.btn.setAttribute('aria-current', index === activeBouquetIndex ? 'true' : 'false');
-    const where = index === activeBouquetIndex ? ', showing now' : '';
-    const when = open ? dateText : `opens ${dateText}${countdown ? `, ${countdown}` : ''}`;
+    tile.btn.setAttribute('aria-current', open && index === activeBouquetIndex ? 'true' : 'false');
+    const where = open && index === activeBouquetIndex ? ', showing now' : '';
+    const when = open ? dateText : `opens ${dateText}${countdown ? `, ${countdown}` : ''}, locked`;
     tile.btn.setAttribute(
       'aria-label',
       `${bouquet.occasion || 'Bouquet'}, ${when}${fresh ? ', new' : ''}${where}`
@@ -3189,13 +3240,18 @@ function drawGardenTiles(now) {
   const still = prefersReducedMotion();
   const turn = still ? 0.35 : (((now - gridStartTime) / 1000) / GRID_TURN_S) * TWO_PI;
   gardenTileEls.forEach((tile, index) => {
+    if (tile.item.hidden) {
+      return;
+    }
     const bouquet = garden[index];
+    const open = isBouquetOpen(bouquet);
     gardenTiles.draw(tile.art, {
-      flower: bouquetFlower(bouquet),
+      flower: open ? bouquetFlower(bouquet) : rawBouquetFlower(bouquet),
       palette: bouquetPalette(bouquet),
       // each tile starts at its own angle so the row doesn't turn in lockstep
       rotationY: turn + index * 0.9,
-      bloomT: isBouquetOpen(bouquet) ? BLOOM_DURATION : LOCKED_BLOOM_T,
+      bloomT: BLOOM_DURATION,
+      shadow: !open,
     });
   });
 }
@@ -3244,14 +3300,15 @@ function openGardenGrid() {
   }
 
   const current = gardenTileEls[activeBouquetIndex];
-  const focusTarget = current ? current.btn : gardenGridCloseBtn;
+  const canFocusCurrent = Boolean(current && !current.item.hidden && !current.btn.disabled);
+  const focusTarget = canFocusCurrent ? current.btn : gardenGridCloseBtn;
   if (focusTarget) {
     try {
       focusTarget.focus({ preventScroll: true });
     } catch {
       focusTarget.focus();
     }
-    if (current) {
+    if (canFocusCurrent) {
       current.btn.scrollIntoView({ block: 'nearest' });
     }
   }
