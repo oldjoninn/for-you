@@ -16,7 +16,26 @@ window.BOUQUET_CONFIG = {
   // Signature used when a letter doesn't set its own
   sender: "Yours Always",
 
-  // The bouquets, in the order the left and right arrows step through them.
+  // Monthsaries grow from a rule: one bouquet on the same day each month,
+  // counting from `since`, for `count` months. Each one gets its id
+  // ("monthsary-1", "monthsary-2", …), occasion, heading, date and that
+  // month's birth flower where there is one (Jan carnation, Mar narcissus,
+  // Oct cosmos, Nov chrysanthemum, Dec narcissus; other months are an empty
+  // wrap). To write one's letter or change anything about it, add a bouquet
+  // below with the same id: its fields replace the generated ones.
+  monthsaries: { since: "2026-09-06", count: 12 },
+
+  // Optional "Send a heart" button at the end of each letter. It needs a
+  // place to send to, so it stays hidden until `endpoint` is set:
+  //   ntfy:     "https://ntfy.sh/<a long random topic name>"  (get the ntfy
+  //             app and subscribe to the same topic to be notified)
+  //   Formspree "https://formspree.io/f/<your form id>"
+  // Anyone who reads this file can see the address, so use a topic name
+  // nobody would guess.
+  reply: { endpoint: "", label: "Send a heart back" },
+
+  // The bouquets, in any order: the page sorts them by date. The left and
+  // right arrows step through them in that order.
   //
   // Each bouquet has:
   //   id         a short name, only used inside the code
@@ -24,8 +43,11 @@ window.BOUQUET_CONFIG = {
   //   heading    shown above the bouquet
   //   opensOn    "YYYY-MM-DD". Until that day (by her phone's date) the bouquet
   //              is an empty wrap with "Opens <date>" under it, and its letter
-  //              and song stay hidden. Leave it out to keep it always open.
-  //              Add ?preview=1 to the address to open every bouquet early.
+  //              and song stay hidden. Leave it out for a bouquet that's
+  //              always open (an "open when…" letter).
+  //   hidden     true keeps a bouquet out of the garden entirely, for one
+  //              that isn't ready. Works on generated monthsaries too:
+  //              { id: "monthsary-9", hidden: true }
   //   flower     "lily", "poinsettia", "peony", "cosmos", "chrysanthemum",
   //              "narcissus", "carnation", or "none" for an empty wrap with
   //              only the ribbon and the letter.
@@ -37,11 +59,15 @@ window.BOUQUET_CONFIG = {
   //              Bouquets with flower "none" skip bloomWhispers, budWhisper
   //              and allWhispersFound, since there's nothing to tap.
   //
-  // Keep them in date order. After "Tap to bloom" she lands on the most recent
-  // bouquet that's open, and the grid button at the top right shows them all.
+  // The build checks this file: a typo, a date that doesn't exist, an unknown
+  // flower or palette, or two bouquets with one id stops the deploy with a
+  // message saying where. A letter that is open (or opens within two weeks)
+  // and still says "goes here" only prints a warning.
+  //
+  // After "Tap to bloom" she lands on the most recent bouquet that's open,
+  // and the grid button at the top right shows them all.
   bouquets: [
-    // Monthsaries: one on the 6th of every month, counting from September 6, 2026.
-    // Each gets that month's birth flower.
+    // Monthsary letters: these replace the generated monthsaries with the same id.
     {
       id: "monthsary-1",
       occasion: "1st Monthsary",

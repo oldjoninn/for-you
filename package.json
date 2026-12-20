@@ -3,7 +3,7 @@
   "version": "2.0.0",
   "private": true,
   "type": "module",
-  "description": "Blooming dense-ASCII Stargazer pink oriental lily bouquet with tap ripples, tucked letter, and music dock.",
+  "description": "A garden of 3D bouquets drawn in colored ASCII with WebGL, each with a letter that opens on its date.",
   "scripts": {
     "dev": "vite",
     "build": "vite build",

@@ -4,6 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <meta name="theme-color" content="#05020b">
+  <meta name="robots" content="noindex, nofollow">
   <title>For My Love: a little garden</title>
   <meta name="description" content="A little garden of ASCII bouquets, one for each occasion, with a letter tucked inside each.">
 
@@ -38,6 +39,7 @@
       <h2 id="intro-title" class="intro-title">For My Love</h2>
       <p id="intro-note" class="intro-note">A bouquet for each occasion, with a letter tucked inside</p>
       <button id="start-bloom-btn" type="button" class="intro-bloom-btn">Tap to bloom</button>
+      <p id="intro-meta" class="intro-meta" hidden></p>
     </div>
   </div>
 
@@ -82,6 +84,8 @@
 
   <div id="bloom-whisper" class="bloom-whisper" role="status" aria-live="polite"></div>
 
+  <div id="whisper-buttons" class="whisper-buttons" role="group" aria-label="Hidden messages in the bouquet" hidden></div>
+
   <div id="whisper-progress" class="whisper-progress" aria-hidden="true">
     <span class="whisper-dot" data-dot="0"></span>
     <span class="whisper-dot" data-dot="1"></span>
@@ -105,6 +109,7 @@
   <aside id="music-dock" class="music-dock is-collapsed" aria-label="Music player">
     <div id="music-panel" class="music-panel" hidden>
       <div id="music-embed-slot" class="music-embed-slot"></div>
+      <a id="music-open-link" class="music-open-link" target="_blank" rel="noopener" hidden>Open in the app</a>
     </div>
     <button id="music-toggle-btn" type="button" class="text-btn music-toggle-btn" aria-expanded="false">
       <span class="music-note-icon" aria-hidden="true">♪</span>
@@ -147,6 +152,10 @@
         <button id="letter-prev-btn" type="button" class="letter-nav-btn">Previous page</button>
         <span id="letter-counter" class="letter-counter"></span>
         <button id="letter-next-btn" type="button" class="letter-nav-btn">Next page</button>
+      </div>
+      <div id="letter-actions" class="letter-actions" hidden>
+        <button id="letter-reply-btn" type="button" class="letter-action-btn letter-reply-btn" hidden></button>
+        <button id="letter-print-btn" type="button" class="letter-action-btn">Keep a copy</button>
       </div>
     </article>
   </div>
