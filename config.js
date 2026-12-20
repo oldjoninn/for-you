@@ -26,10 +26,12 @@ window.BOUQUET_CONFIG = {
   //              is an empty wrap with "Opens <date>" under it, and its letter
   //              and song stay hidden. Leave it out to keep it always open.
   //              Add ?preview=1 to the address to open every bouquet early.
-  //   flower     "lily", "poinsettia", "peony", or "none" for an empty wrap
-  //              with only the ribbon and the letter.
-  //   palette    wrap and ribbon colors: "violet", "christmas", "valentine" or
-  //              "monthsary". Leave it out to use the flower's own colors.
+  //   flower     "lily", "poinsettia", "peony", "cosmos", "chrysanthemum",
+  //              "narcissus", "carnation", or "none" for an empty wrap with
+  //              only the ribbon and the letter.
+  //   palette    wrap and ribbon colors: "violet", "christmas", "valentine",
+  //              "sage", "burgundy", "navy", "lilac" or "monthsary". Leave it
+  //              out to use the flower's own colors.
   //   letter, bloomWhispers, budWhisper, allWhispersFound, music
   //              the same fields for each bouquet; see the birthday one below.
   //              Bouquets with flower "none" skip bloomWhispers, budWhisper
@@ -38,14 +40,14 @@ window.BOUQUET_CONFIG = {
   // Keep them in date order. After "Tap to bloom" she lands on the most recent
   // bouquet that's open, and the grid button at the top right shows them all.
   bouquets: [
-    // Monthsaries: one on the 6th of every month, counting from September 6, 2026
+    // Monthsaries: one on the 6th of every month, counting from September 6, 2026.
+    // Each gets that month's birth flower.
     {
       id: "monthsary-1",
       occasion: "1st Monthsary",
       heading: "Happy 1st monthsary, My Love",
       opensOn: "2026-10-06",
-      flower: "none",
-      palette: "monthsary",
+      flower: "cosmos",
       letter: {
         date: "October 6, 2026",
         greeting: "Dearest,",
@@ -59,6 +61,15 @@ window.BOUQUET_CONFIG = {
         postscript: "",
         photo: { src: "", caption: "" }
       },
+      bloomWhispers: [
+        "1st monthsary message 1 goes here.",
+        "1st monthsary message 2 goes here.",
+        "1st monthsary message 3 goes here.",
+        "1st monthsary message 4 goes here.",
+        "1st monthsary message 5 goes here."
+      ],
+      budWhisper: "1st monthsary bud message goes here.",
+      allWhispersFound: "1st monthsary all-found message goes here.",
       music: { enabled: false, label: "Our Song", title: "", artist: "", url: "" }
     },
 
@@ -67,8 +78,7 @@ window.BOUQUET_CONFIG = {
       occasion: "2nd Monthsary",
       heading: "Happy 2nd monthsary, My Love",
       opensOn: "2026-11-06",
-      flower: "none",
-      palette: "monthsary",
+      flower: "chrysanthemum",
       letter: {
         date: "November 6, 2026",
         greeting: "Dearest,",
@@ -82,6 +92,15 @@ window.BOUQUET_CONFIG = {
         postscript: "",
         photo: { src: "", caption: "" }
       },
+      bloomWhispers: [
+        "2nd monthsary message 1 goes here.",
+        "2nd monthsary message 2 goes here.",
+        "2nd monthsary message 3 goes here.",
+        "2nd monthsary message 4 goes here.",
+        "2nd monthsary message 5 goes here."
+      ],
+      budWhisper: "2nd monthsary bud message goes here.",
+      allWhispersFound: "2nd monthsary all-found message goes here.",
       music: { enabled: false, label: "Our Song", title: "", artist: "", url: "" }
     },
 
@@ -90,8 +109,7 @@ window.BOUQUET_CONFIG = {
       occasion: "3rd Monthsary",
       heading: "Happy 3rd monthsary, My Love",
       opensOn: "2026-12-06",
-      flower: "none",
-      palette: "monthsary",
+      flower: "narcissus",
       letter: {
         date: "December 6, 2026",
         greeting: "Dearest,",
@@ -105,6 +123,14 @@ window.BOUQUET_CONFIG = {
         postscript: "",
         photo: { src: "", caption: "" }
       },
+      bloomWhispers: [
+        "3rd monthsary message 1 goes here.",
+        "3rd monthsary message 2 goes here.",
+        "3rd monthsary message 3 goes here.",
+        "3rd monthsary message 4 goes here.",
+        "3rd monthsary message 5 goes here."
+      ],
+      allWhispersFound: "3rd monthsary all-found message goes here.",
       music: { enabled: false, label: "Our Song", title: "", artist: "", url: "" }
     },
 
@@ -209,8 +235,7 @@ window.BOUQUET_CONFIG = {
       occasion: "4th Monthsary",
       heading: "Happy 4th monthsary, My Love",
       opensOn: "2027-01-06",
-      flower: "none",
-      palette: "monthsary",
+      flower: "carnation",
       letter: {
         date: "January 6, 2027",
         greeting: "Dearest,",
@@ -224,6 +249,15 @@ window.BOUQUET_CONFIG = {
         postscript: "",
         photo: { src: "", caption: "" }
       },
+      bloomWhispers: [
+        "4th monthsary message 1 goes here.",
+        "4th monthsary message 2 goes here.",
+        "4th monthsary message 3 goes here.",
+        "4th monthsary message 4 goes here.",
+        "4th monthsary message 5 goes here."
+      ],
+      budWhisper: "4th monthsary bud message goes here.",
+      allWhispersFound: "4th monthsary all-found message goes here.",
       music: { enabled: false, label: "Our Song", title: "", artist: "", url: "" }
     },
 

@@ -1,6 +1,6 @@
 # For You
 
-A small website I'm making for my girlfriend: a little garden of bouquets drawn entirely in colored ASCII characters, one for each occasion. Each one blooms on screen, floats in a dark purple night sky, and has a letter from me tucked into the wrapping. Her birthday gets pink Stargazer lilies, Christmas gets poinsettias, Valentine's Day gets peonies, and every monthsary (the 6th of each month) gets an empty wrap with its own letter.
+A small website I'm making for my girlfriend: a little garden of bouquets drawn entirely in colored ASCII characters, one for each occasion. Each one blooms on screen, floats in a dark purple night sky, and has a letter from me tucked into the wrapping. Her birthday gets pink Stargazer lilies, Christmas gets poinsettias, Valentine's Day gets peonies, and every monthsary (the 6th of each month) gets that month's birth flower with its own letter.
 
 **Live site:** https://oldjoninn.github.io/for-you/
 
@@ -17,14 +17,17 @@ The other bouquets grow the same way with their own flowers and colors:
 | Birthday | Seven pink Stargazer lilies, ribbed buds, butterflies | Violet paper, hot pink ribbon |
 | Christmas | Seven poinsettias (red bracts in three star layers around a yellow-green center), white sprigs and red berries | Deep green paper, red ribbon |
 | Valentine's Day | Seven coral-pink peonies (four rings of cupped, ruffled petals), round buds, butterflies | Blush paper, ivory ribbon |
-| Monthsaries | None for now: an empty wrap with the letter | Soft periwinkle paper, dusty rose ribbon |
+| 1st monthsary (Oct 6) | Seven pink cosmos (eight toothed petals around a gold disc), round buds, butterflies | Sage paper, burgundy ribbon |
+| 2nd monthsary (Nov 6) | Seven golden chrysanthemums (six rings of narrow petals curling into a dome), round green buds | Wine paper, gold ribbon |
+| 3rd monthsary (Dec 6) | Seven clusters of paperwhite narcissus (small white star florets with gold cups), red berries | Midnight navy paper, silver ribbon |
+| 4th monthsary (Jan 6) | Seven rose-red carnations (frilled, toothed petals in a ball on a green calyx), buds, butterflies | Soft lilac paper, deep rose ribbon |
 
 Once the bouquet has bloomed, she can:
 
 - **Turn it around.** Drag sideways with a finger or mouse to spin it 360°; a flick keeps it spinning for a moment. Dragging up or down tilts it slightly. After about 4 seconds without input it turns slowly on its own.
 - **Zoom in and out.** Pinch on a phone, or use the scroll wheel or a trackpad pinch on a computer, from about 0.6× to 3×. The `+` and `-` keys work too.
-- **Tap the flowers.** Each open lily, poinsettia or peony shows one of five short messages, and five dots track which ones she's found. Finding all five sets off a shower of stardust and a final message. The closed buds have a message of their own.
-- **Tap a butterfly.** Five small butterflies with pink and purple heart-shaped wings circle the lilies and the peonies. A tapped one darts away and comes back.
+- **Tap the flowers.** Each open flower shows one of five short messages, and five dots track which ones she's found. Finding all five sets off a shower of stardust and a final message. The closed buds have a message of their own.
+- **Tap a butterfly.** Five small butterflies with pink and purple heart-shaped wings circle the lilies, peonies, cosmos and carnations. A tapped one darts away and comes back.
 - **Open the letter.** Tapping the envelope or **Open the letter** turns the bouquet to face her, opens the envelope and shows the letter on a sheet of pink paper. Long letters are split into pages; she can move between them with **Previous page** and **Next page**, a sideways swipe on a phone, or the arrow keys. Tapping the page shows all of its text at once instead of line by line. **Esc** or **Close** puts the letter away.
 - **Play our song.** The music button opens a Spotify or YouTube player.
 - **Watch it again.** **Bloom again** replays the whole animation.
@@ -57,20 +60,20 @@ Each entry in `bouquets` has:
 | `occasion` | Shown on the arrows and at the top of its letter |
 | `heading` | Shown above the bouquet, such as `"Happy birthday, My Love"` |
 | `opensOn` | The date it opens, as `"YYYY-MM-DD"`. Leave it out to keep the bouquet always open |
-| `flower` | `"lily"`, `"poinsettia"`, `"peony"`, or `"none"` for an empty wrap with only the ribbon and the letter |
-| `palette` | Wrap and ribbon colors: `"violet"`, `"christmas"`, `"valentine"` or `"monthsary"`. Leave it out to use the flower's own (lily violet, poinsettia christmas, peony valentine, none monthsary) |
+| `flower` | `"lily"`, `"poinsettia"`, `"peony"`, `"cosmos"`, `"chrysanthemum"`, `"narcissus"`, `"carnation"`, or `"none"` for an empty wrap with only the ribbon and the letter |
+| `palette` | Wrap and ribbon colors: `"violet"`, `"christmas"`, `"valentine"`, `"sage"`, `"burgundy"`, `"navy"`, `"lilac"` or `"monthsary"` (periwinkle). Leave it out to use the flower's own: the colors in the table above, and periwinkle for `"none"` |
 | `letter.date` | Optional date next to the occasion, such as `"January 4, 2027"` |
 | `letter.greeting`, `letter.closing`, `letter.signature`, `letter.postscript` | The opening line, sign-off and P.S. |
 | `letter.pages` | The letter itself (see below) |
 | `letter.photo` | Optional photo and caption in the letter. Put the image file in `public/` and set `src` to something like `"./photo.jpg"` |
 | `bloomWhispers` | The five flower messages (not needed with `flower: "none"`) |
-| `budWhisper` | The message for the closed buds (lilies and peonies have buds; poinsettias don't) |
+| `budWhisper` | The message for the closed buds (poinsettias and paperwhites have none) |
 | `allWhispersFound` | The message after all five lilies are found |
 | `music` | `enabled`, the `label`, `title` and `artist` shown on the button, and a Spotify or YouTube `url` |
 
 The Christmas, Valentine's Day and monthsary entries hold placeholder text ("Your Christmas letter goes here.") and no song until you fill them in.
 
-To add the next monthsary, copy the last `monthsary-` entry, place it in date order, and change its `id`, `occasion`, `heading`, `opensOn` and `letter.date`.
+To add the next monthsary, copy the last `monthsary-` entry, place it in date order, and change its `id`, `occasion`, `heading`, `opensOn` and `letter.date`. Set `flower` to one of the flowers above, or `"none"` for an empty wrap until a new flower is built.
 
 ### Writing a long letter
 
@@ -141,7 +144,7 @@ The bouquet is the only loud thing on the page; everything around it stays quiet
 
 ## How it's built
 
-- [`src/bouquetModel.js`](./src/bouquetModel.js) builds the bouquet in 3D (stems, leaves, paper cone, ribbon, lilies, poinsettias or peonies, filler flowers, butterflies and envelope) and draws it into a small grid of colors. `BLOOM_DURATION` at the top sets the animation length, and `PALETTES` holds the wrap and ribbon colors.
+- [`src/bouquetModel.js`](./src/bouquetModel.js) builds the bouquet in 3D (stems, leaves, paper cone, ribbon, the flower heads, filler flowers, butterflies and envelope) and draws it into a small grid of colors. `BLOOM_DURATION` at the top sets the animation length, and `PALETTES` holds the wrap and ribbon colors.
 - [`src/gardenTiles.js`](./src/gardenTiles.js) draws the small turning bouquets in the garden grid.
 - [`src/asciiRenderer.js`](./src/asciiRenderer.js) turns each grid cell into a colored character with a WebGL shader, and also draws the stars, stardust and tap ripples. `ASCII_CONFIG` and `DENSITY_RAMP` at the top control grid size and which characters are used.
 - [`src/main.js`](./src/main.js) handles the start page, the garden (which bouquet is showing and which are locked), turning, zooming, taps, the letter and the music player. To save battery it stops the animation loop while the tab is hidden, and under reduced motion it only draws a frame when something changes.

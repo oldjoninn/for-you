@@ -78,7 +78,15 @@ function prefersReducedMotion() {
 // a locked bouquet plays only its wrap and ribbon forming, then stops before
 // the envelope would arrive (ribbon done at 3.2, envelope from 6.4)
 const LOCKED_BLOOM_T = 3.3;
-const FLOWER_NAMES = { lily: 'lily', poinsettia: 'poinsettia', peony: 'peony' };
+const FLOWER_NAMES = {
+  lily: 'lily',
+  poinsettia: 'poinsettia',
+  peony: 'peony',
+  cosmos: 'cosmos',
+  chrysanthemum: 'chrysanthemum',
+  narcissus: 'narcissus',
+  carnation: 'carnation',
+};
 const SWITCH_FADE_MS = 260;
 const isPreviewMode = urlParams.get('preview') === '1' || isOgMode;
 const garden = buildGarden(gardenConfig);
