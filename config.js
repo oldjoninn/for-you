@@ -1,76 +1,165 @@
 // ============================================================================
-//  Bouquet settings: all the text on the page lives here.
-//  Edit it, save and commit to update the bouquet and the letter.
+//  Garden settings: all the text on the page lives here.
+//  Edit it, save and commit to update the bouquets and their letters.
 // ============================================================================
 
 window.BOUQUET_CONFIG = {
   // Browser tab title
-  pageTitle: "For You — Pink Oriental Lilies",
+  pageTitle: "For My Love: a little garden",
 
-  // Header text shown above the bouquet
+  // The "Tap to bloom" start page: the line above the heading and the one below it
   headerEyebrow: "A Little Garden, Just For You",
-  headerSubtitle: "Pink oriental lilies wrapped in violet & a note tucked inside",
+  headerSubtitle: "A bouquet for each occasion, with a letter tucked inside",
 
-  // Recipient, sender, and occasion badge inside the letter
+  // "For …" on the start page, and the default heading above a bouquet
   recipient: "My Love",
+  // Signature used when a letter doesn't set its own
   sender: "Yours Always",
-  occasion: "Just Because",
 
-  // The tucked-in letter (opens when clicking the envelope or "Open Letter")
-  // Write it as `pages`: each page is a list of paragraphs, and you decide where
-  // every page ends. The greeting and photo sit on page 1, and the closing,
-  // signature and P.S. sit on the last page. "Next" / "Back" buttons (and swipe
-  // on phones) appear automatically once there are 2 or more pages.
-  letter: {
-    date: "", // Optional date stamp shown beside the occasion (e.g., "December 18, 2026")
-    greeting: "Dearest,",
-    pages: [
-      // Page 1
-      [
-        "Real flowers are wonderful, even if they fade after a week. So I wanted to wrap a few pink oriental lilies in violet paper that will stay in bloom for as long as you want to come back and look at them.",
-        "Every petal here was placed slowly, the way I find myself thinking of you in the quiet moments between ordinary days.",
-        "There is no occasion behind this. I just think you deserve something made with patience and kept just for you, something time and distance can't touch.",
-        "Whenever you need a small reminder that you are cherished, open this ribbon again. The lilies will still be right here waiting."
+  // The bouquets, in the order the left and right arrows step through them.
+  //
+  // Each bouquet has:
+  //   id         a short name, only used inside the code
+  //   occasion   shown on the arrows and at the top of its letter
+  //   heading    shown above the bouquet
+  //   opensOn    "YYYY-MM-DD". Until that day (by her phone's date) the bouquet
+  //              stays in closed buds with "Opens <date>" under it, and its
+  //              letter and song stay hidden. Leave it out to keep it always open.
+  //              Add ?preview=1 to the address to open every bouquet early.
+  //   flower     which flower to draw. Only "lily" exists so far; until the
+  //              poinsettias and peonies are built, those bouquets draw lilies.
+  //   letter, bloomWhispers, budWhisper, allWhispersFound, music
+  //              the same fields for each bouquet; see the birthday one below.
+  //
+  // After "Tap to bloom" she lands on the most recent bouquet that's open.
+  bouquets: [
+    {
+      id: "christmas",
+      occasion: "Christmas",
+      heading: "Merry Christmas, My Love",
+      opensOn: "2026-12-25",
+      flower: "poinsettia",
+      letter: {
+        date: "December 25, 2026",
+        greeting: "Dearest,",
+        pages: [
+          [
+            "Your Christmas letter goes here."
+          ]
+        ],
+        closing: "With all my heart,",
+        signature: "Yours Always",
+        postscript: "",
+        photo: { src: "", caption: "" }
+      },
+      bloomWhispers: [
+        "Christmas message 1 goes here.",
+        "Christmas message 2 goes here.",
+        "Christmas message 3 goes here.",
+        "Christmas message 4 goes here.",
+        "Christmas message 5 goes here."
       ],
-      // Page 2: remove the // at the start of the next lines to add it, then keep adding pages the same way
-      // [
-      //   "First paragraph of page 2.",
-      //   "Second paragraph of page 2."
-      // ],
-    ],
-    closing: "With all my heart,",
-    signature: "Yours Always",
-    postscript: "P.S. Tap any lily bloom in the bouquet for a little secret.",
-    photo: {
-      src: "",     // Optional image URL or path in ./public/ (e.g., "./photo.jpg")
-      caption: ""  // Optional handwritten caption below the keepsake photo
+      budWhisper: "Christmas bud message goes here.",
+      allWhispersFound: "Christmas all-found message goes here.",
+      // Paste a Spotify or YouTube link into `url` and set `enabled: true`
+      music: { enabled: false, label: "Our Song", title: "", artist: "", url: "" }
+    },
+
+    {
+      id: "birthday",
+      occasion: "Birthday",
+      heading: "Happy birthday, My Love",
+      opensOn: "2027-01-04",
+      flower: "lily",
+
+      // The letter opens from the envelope or the "Open the letter" button.
+      // Write it as `pages`: each page is a list of paragraphs, and you decide
+      // where every page ends. The greeting and photo sit on page 1; the closing,
+      // signature and P.S. sit on the last page. Page buttons (and swiping on
+      // phones) appear once there are 2 or more pages.
+      letter: {
+        date: "January 4, 2027", // shown beside the occasion; "" hides it
+        greeting: "Dearest,",
+        pages: [
+          // Page 1
+          [
+            "Real flowers are wonderful, even if they fade after a week. So I wanted to wrap a few pink oriental lilies in violet paper that will stay in bloom for as long as you want to come back and look at them.",
+            "Every petal here was placed slowly, the way I find myself thinking of you in the quiet moments between ordinary days.",
+            "There is no occasion behind this. I just think you deserve something made with patience and kept just for you, something time and distance can't touch.",
+            "Whenever you need a small reminder that you are cherished, open this ribbon again. The lilies will still be right here waiting."
+          ],
+          // Page 2: remove the // at the start of the next lines to add it, then keep adding pages the same way
+          // [
+          //   "First paragraph of page 2.",
+          //   "Second paragraph of page 2."
+          // ],
+        ],
+        closing: "With all my heart,",
+        signature: "Yours Always",
+        postscript: "P.S. Tap any lily bloom in the bouquet for a little secret.",
+        photo: {
+          src: "",     // Optional image path in ./public/ (e.g., "./photo.jpg")
+          caption: ""  // Optional caption below the photo
+        }
+      },
+
+      // 5 short messages, one per open lily (the two back lilies reuse them)
+      bloomWhispers: [
+        "Pink oriental lilies mean warmth and devotion. You soften every room you walk into.",
+        "This bloom is for every late-night conversation I never wanted to end.",
+        "Even across miles or busy weeks, you are still my favorite thought to come home to.",
+        "A little bud still opening, like all the good days still ahead of us.",
+        "If I could hand you a real bouquet every morning, it would still fall short of how glad I am that you are here."
+      ],
+
+      // Message shown when tapping one of the closed buds
+      budWhisper: "Still blooming, like everything ahead of us.",
+
+      // Message shown once all 5 messages have been found
+      allWhispersFound: "You found every hidden whisper ♥ Every petal was made for you.",
+
+      // Music player in the bottom corner. Paste any Spotify link (track,
+      // album or playlist) or YouTube link into `url`.
+      // Set `enabled: false` to hide the music player.
+      music: {
+        enabled: true,
+        label: "Our Song",
+        title: "From The Start",
+        artist: "Laufey",
+        url: "https://open.spotify.com/track/43iIQbw5hx986dUEZbr3eN"
+      }
+    },
+
+    {
+      id: "valentines",
+      occasion: "Valentine's Day",
+      heading: "Happy Valentine's Day, My Love",
+      opensOn: "2027-02-14",
+      flower: "peony",
+      letter: {
+        date: "February 14, 2027",
+        greeting: "Dearest,",
+        pages: [
+          [
+            "Your Valentine's Day letter goes here."
+          ]
+        ],
+        closing: "With all my heart,",
+        signature: "Yours Always",
+        postscript: "",
+        photo: { src: "", caption: "" }
+      },
+      bloomWhispers: [
+        "Valentine's message 1 goes here.",
+        "Valentine's message 2 goes here.",
+        "Valentine's message 3 goes here.",
+        "Valentine's message 4 goes here.",
+        "Valentine's message 5 goes here."
+      ],
+      budWhisper: "Valentine's bud message goes here.",
+      allWhispersFound: "Valentine's all-found message goes here.",
+      // Paste a Spotify or YouTube link into `url` and set `enabled: true`
+      music: { enabled: false, label: "Our Song", title: "", artist: "", url: "" }
     }
-  },
-
-  // 5 short messages, one per open lily (the two back lilies reuse them)
-  bloomWhispers: [
-    "Pink oriental lilies mean warmth and devotion. You soften every room you walk into.",
-    "This bloom is for every late-night conversation I never wanted to end.",
-    "Even across miles or busy weeks, you are still my favorite thought to come home to.",
-    "A little bud still opening, like all the good days still ahead of us.",
-    "If I could hand you a real bouquet every morning, it would still fall short of how glad I am that you are here."
-  ],
-
-  // Whisper shown when tapping one of the closed lily buds
-  budWhisper: "Still blooming, like everything ahead of us.",
-
-  // Message shown once all 5 lily whispers have been found
-  allWhispersFound: "You found every hidden whisper ♥ Every petal was made for you.",
-
-  // Optional music mini-player docked at the bottom corner.
-  // Paste ANY Spotify link (track, album, or playlist) OR ANY YouTube link
-  // (youtube.com/watch?v=..., youtu.be/..., or youtube.com/shorts/...) into `url`.
-  // Set `enabled: false` to hide the music player.
-  music: {
-    enabled: true,
-    label: "Our Song",
-    title: "From The Start",
-    artist: "Laufey",
-    url: "https://open.spotify.com/track/43iIQbw5hx986dUEZbr3eN"
-  }
+  ]
 };

@@ -78,17 +78,15 @@ function serveAndCopyRootConfig() {
         typeof cfg.pageTitle === 'string' && cfg.pageTitle.trim()
           ? cfg.pageTitle.trim()
           : recipient
-            ? `For ${recipient} — Pink Oriental Lilies`
-            : 'For You — Pink Oriental Lilies';
-      const rawSocialTitle = recipient
-        ? `For ${recipient} — Pink Oriental Lilies`
-        : rawPageTitle;
+            ? `For ${recipient}: a little garden`
+            : 'For You: a little garden';
+      const rawSocialTitle = rawPageTitle;
       const rawSubtitle =
         typeof cfg.headerSubtitle === 'string' && cfg.headerSubtitle.trim()
           ? cfg.headerSubtitle.trim()
-          : 'Pink oriental lilies wrapped in violet & a letter tucked inside';
-      const rawSocialDesc = `${rawSubtitle} — tap to bloom.`;
-      const rawPageDesc = `A blooming dense-ASCII bouquet: ${rawSubtitle}.`;
+          : 'A bouquet for each occasion, with a letter tucked inside';
+      const rawSocialDesc = `${rawSubtitle}. Tap to bloom.`;
+      const rawPageDesc = `A little garden of ASCII bouquets. ${rawSubtitle}.`;
 
       const pageTitle = escapeHtmlText(rawPageTitle);
       const socialTitle = escapeHtmlAttr(rawSocialTitle);
