@@ -1,6 +1,6 @@
 // ============================================================================
-//  3D-PROJECTED BLOOMING STARGAZER PINK ORIENTAL LILY BOUQUET MODEL
-//  Renders directly into cols x rows colorCtx + idCtx via per-cell Z-buffer.
+//  3D model of the Stargazer lily bouquet
+//  Draws into the cols x rows colorCtx and idCtx with a per-cell Z-buffer.
 // ============================================================================
 
 export const BLOOM_DURATION = 8;
@@ -38,7 +38,7 @@ const L1X = -0.32, L1Y = 0.54, L1Z = 0.778;
 const L2X = 0.55, L2Y = 0.16, L2Z = 0.819;
 const H1X = -0.174, H1Y = 0.293, H1Z = 0.940;
 
-// Inline material IDs for fast monomorphic V8 triangle rasterization
+// Material IDs used by the triangle rasterizer
 const MAT_PETAL = 1;
 const MAT_LEAF = 2;
 const MAT_PAPER = 3;
@@ -55,7 +55,7 @@ export const ZOOM_MAX = 3;
 export const BUTTERFLY_COUNT = 5;
 
 // ----------------------------------------------------------------------------
-//  Math & Deterministic Botanical Noise Utilities
+//  Math and deterministic noise helpers
 // ----------------------------------------------------------------------------
 
 function clamp(v, lo, hi) {
@@ -89,14 +89,14 @@ function easeOutBack(t) {
   return 1 + c3 * u * u * u + c1 * u * u;
 }
 
-// Fast integer hash (no Math.sin) for deterministic Stargazer crimson freckles
+// Integer hash (no Math.sin) for the deterministic petal freckles
 function hash2i(ix, iy) {
   let h = (ix * 374761393 + iy * 668265263) | 0;
   h = Math.imul(h ^ (h >>> 13), 1274126177);
   return ((h ^ (h >>> 16)) >>> 0) * 2.3283064365386963e-10;
 }
 
-// Neat inner-half Stargazer dark-berry papillae freckles in petal (u, v)
+// Dark-berry freckles on the inner half of a petal, in petal (u, v)
 function freckleSpot(u, v, seedInt) {
   const su1 = u * 13.5 + seedInt * 1.7;
   const sv1 = v * 8.5 + seedInt * 2.3;
@@ -156,11 +156,11 @@ function buildBasis(yaw, pitch, roll, out) {
 }
 
 // ----------------------------------------------------------------------------
-//  Bouquet Botanical Specification: Lush Cohesive Florist Dome (ZERO Center Hole!)
+//  Bouquet layout: lilies, buds, leaves and filler
 // ----------------------------------------------------------------------------
 
 // 7 stargazer lilies spread around the cone
-// the front five keep todays composition but sit at varied depth and turn outward
+// the front five sit at varied depth and turn outward
 // the back two face away so the bouquet stays full when turned around
 const LILIES = [
   {
@@ -313,7 +313,7 @@ const LEAVES = [
   // front collar draping lower leaves
   { bx: -0.14, by: -0.23, bz: 0.08, dx: -0.88, dy: 0.08, dz: 0.22, len: 0.35, wid: 0.054, droop: 0.22, twist: 0.28, start: 0.85, phase: 2.0 },
   { bx: 0.15, by: -0.22, bz: 0.08, dx: 0.88, dy: 0.10, dz: 0.22, len: 0.34, wid: 0.052, droop: 0.22, twist: -0.26, start: 0.90, phase: 3.2 },
-  // back and side sweeping leaves so the turned views stay lush
+  // back and side sweeping leaves so the turned views stay full
   { bx: -0.12, by: 0.14, bz: -0.16, dx: -0.62, dy: 0.40, dz: -0.68, len: 0.40, wid: 0.060, droop: 0.20, twist: 0.22, start: 0.80, phase: 0.9 },
   { bx: 0.13, by: 0.14, bz: -0.16, dx: 0.62, dy: 0.42, dz: -0.68, len: 0.40, wid: 0.060, droop: 0.20, twist: -0.22, start: 0.88, phase: 2.5 },
   { bx: 0.00, by: 0.20, bz: -0.18, dx: 0.04, dy: 0.52, dz: -0.86, len: 0.38, wid: 0.062, droop: 0.20, twist: 0.16, start: 0.96, phase: 4.4 },
@@ -422,7 +422,7 @@ for (let j = 0; j <= HEART_N; j++) {
   HEART_Y[j] = (13 * Math.cos(t) - 5 * Math.cos(2 * t) - 2 * Math.cos(3 * t) - Math.cos(4 * t)) / 16 + 0.37;
 }
 
-// Tucked Cream Envelope placement & dimensions (prominent, crisp, front-most Z!)
+// Envelope placement and size; it sits in front of everything else in Z
 const ENVELOPE = {
   cx: 0.00,
   cy: -0.305,
@@ -448,7 +448,7 @@ export function createBouquetModel(/* opts = {} */) {
   let colorData32 = null;
   let idData32 = null;
 
-  // Pre-allocated flat vertex scratch buffers (zero GC churn per frame)
+  // Pre-allocated vertex scratch buffers so frames allocate nothing
   const MAX_VERTS = 160;
   const vWx = new Float32Array(MAX_VERTS);
   const vWy = new Float32Array(MAX_VERTS);
@@ -515,8 +515,8 @@ export function createBouquetModel(/* opts = {} */) {
     const breezeX = (opts && Number.isFinite(opts.breezeX)) ? clamp(opts.breezeX, -1.5, 1.5) : 0;
     const breezeY = (opts && Number.isFinite(opts.breezeY)) ? clamp(opts.breezeY, -1.5, 1.5) : 0;
 
-    // Fit cleanly in safe zone (~11% top header .. ~88% bottom controls)
-    // on both wide desktop (~300x140) and narrow 375px phone (~140x210) with zero cropping!
+    // Fit between the header (~11% from the top) and the controls (~88%)
+    // on a wide desktop grid (~300x140) and a 375px phone grid (~140x210)
     const physW = cols * cellAspect;
     const scaleByH = (rows * 0.76) / WORLD_HEIGHT;
     const scaleByW = (physW * 0.90) / WORLD_WIDTH;
@@ -636,7 +636,7 @@ export function createBouquetModel(/* opts = {} */) {
   }
 
   // --------------------------------------------------------------------------
-  //  High-Speed Monomorphic Parametric Mesh Rasterizer (< 4ms at 300x145!)
+  //  Parametric mesh rasterizer
   // --------------------------------------------------------------------------
 
   function rasterGrid(nu, nv, id, matType) {
@@ -772,7 +772,7 @@ export function createBouquetModel(/* opts = {} */) {
     const dw2dx = -(y1 - y0) * invArea;
     const dw2dy = (x1 - x0) * invArea;
 
-    // Incremental depth stepping cuts per-pixel math on Early-Z rejections!
+    // Step depth incrementally so cells rejected by the Z test cost little
     const z01 = z0 - z1;
     const z21 = z2 - z1;
     const dzdx = dw0dx * z01 + dw2dx * z21;
@@ -833,10 +833,10 @@ export function createBouquetModel(/* opts = {} */) {
               bb = bb * litB + spec * 16;
             } else if (matType === MAT_PETAL) {
               // ============================================================
-              //  STARGAZER PINK ORIENTAL LILY BOTANICAL SHADER
+              //  Lily petal shading
               // ============================================================
               const av = v < 0 ? -v : v;
-              // Crisp continuous luminous snow-white ruffled border defining every star petal cleanly!
+              // White ruffled border around each petal
               const ruffleOff = (w0 * a0 + w1 * a1 + w2 * a2) * 0.028;
               const edgeT = clamp((av - (0.80 + ruffleOff)) * 10.0, 0, 1);
               const edgeMask = edgeT * edgeT * (3 - 2 * edgeT);
@@ -844,17 +844,17 @@ export function createBouquetModel(/* opts = {} */) {
               const tipMask = tipT * tipT * (3 - 2 * tipT);
               const whiteRim = edgeMask > tipMask ? edgeMask : tipMask;
 
-              // Compact radiant golden-lime star heart (u < 0.17, midVein fading cleanly by u = 0.22!)
+              // Golden-lime throat (u < 0.17); the mid-vein fades out by u = 0.22
               const tU = clamp((0.17 - u) * 6.6, 0, 1);
               const tV = clamp((0.68 - av) * 1.75, 0, 1);
               const throatStar = tU * tU * (3 - 2 * tU) * tV * tV * (3 - 2 * tV);
               const midVein = (1 / (1 + av * av * 54)) * clamp((0.22 - u) * 5.2, 0, 1);
               const throatMask = clamp(throatStar + midVein * 0.72, 0, 1);
 
-              // Velvety magenta-rose central midrib accent (u > 0.20) giving clean 3D fold shading
+              // Magenta-rose midrib (u > 0.20) that shades the fold
               const midribDepth = (1 / (1 + av * av * 16)) * clamp((u - 0.20) * 3.2, 0, 1) * (1 - tipMask);
 
-              // Pure, silky, saturated Stargazer hot-pink / magenta-rose (#ff2f8c -> #ff78bd) across 88% of petal!
+              // Hot pink to magenta-rose (#ff2f8c -> #ff78bd) over most of the petal
               r = 255 - midribDepth * 44 + mTint * 16;
               g = 46 + av * av * 74 - midribDepth * 22 + mTint * 22;
               bb = 140 + av * 52 - midribDepth * 38;
@@ -872,7 +872,7 @@ export function createBouquetModel(/* opts = {} */) {
                 bb += (251 - bb) * whiteRim;
               }
 
-              // Subtle neat deep-magenta papillae freckles (rgb(120, 10, 56), NOT dark black speckles!)
+              // Deep-magenta freckles (rgb(120, 10, 56)), kept off black
               if (u > 0.16 && u < 0.46 && av < 0.44 && mOpen > 0.24) {
                 const spot = freckleSpot(u, v, mSeed);
                 if (spot > 0.14) {
@@ -885,7 +885,7 @@ export function createBouquetModel(/* opts = {} */) {
                 }
               }
 
-              // Seamless green-to-pink transition while emerging as a closed bud
+              // Green-to-pink blend while the flower is still a closed bud
               if (mBudGreen > 0.01) {
                 const greenZone = clamp((0.62 - u) * 1.9, 0, 1) * mBudGreen;
                 r += (54 - r) * greenZone;
@@ -905,7 +905,7 @@ export function createBouquetModel(/* opts = {} */) {
               bb = bb * litFinal + spec * 34;
             } else if (matType === MAT_PAPER) {
               // ============================================================
-              //  SCULPTED FOLDED ROYAL-VIOLET ORIGAMI WRAPPING PAPER
+              //  Violet wrapping paper
               // ============================================================
               const av = v < 0 ? -v : v;
               const pleatVal = w0 * a0 + w1 * a1 + w2 * a2;
@@ -913,7 +913,7 @@ export function createBouquetModel(/* opts = {} */) {
               const eU = clamp((u - 0.89) * 10.0, 0, 1);
               const edgeBorder = eV > eU ? eV : eU;
 
-              // Sharp origami crease contrast: #2c1059 valleys -> #7d4ce0 royal violet -> #d8baff crisp ridges!
+              // Crease shading: #2c1059 valleys -> #7d4ce0 -> #d8baff ridges
               const ridgePos = pleatVal > 0.25 ? (pleatVal - 0.25) * 1.33 : 0;
               const ridgeHi = ridgePos * ridgePos * 0.62;
               const valleyNeg = pleatVal < -0.15 ? (-0.15 - pleatVal) * 1.18 : 0;
@@ -940,7 +940,7 @@ export function createBouquetModel(/* opts = {} */) {
                 bb = 80 + 156 * shOuter + edgeBorder * 70 + ridgeHi * 44 + spec * 22;
               }
 
-              // Soft drop-shadow halo on purple wrap right behind ENVELOPE so cream envelope pops crisply!
+              // Darken the paper just behind the envelope so the cream envelope stands out
               if (mEnvHalo > 0) {
                 const edx = (px + 0.5 - mEnvPx) * mEnvInvRx;
                 const edy = (py + 0.5 - mEnvPy) * mEnvInvRy;
@@ -954,7 +954,7 @@ export function createBouquetModel(/* opts = {} */) {
               }
             } else if (matType === MAT_SATIN) {
               // ============================================================
-              //  VIVID LUSTROUS ORCHID-PINK SATIN RIBBON & BOW (#ff4fa0 -> #ffb8dc)
+              //  Pink satin ribbon and bow (#ff4fa0 -> #ffb8dc)
               // ============================================================
               const sv = mSatinMode === 1 ? (u * 2 - 1) : v;
               const av = sv < 0 ? -sv : sv;
@@ -967,7 +967,7 @@ export function createBouquetModel(/* opts = {} */) {
               bb = 104 + 92 * sh + spec * 36;
             } else if (matType === MAT_LEAF) {
               // ============================================================
-              //  BOTANICAL EMERALD LANCE LEAF WITH LUMINOUS MID-VEIN
+              //  Lance leaf with a lighter mid-vein
               // ============================================================
               const av = v < 0 ? -v : v;
               const vein = (1 / (1 + av * av * 38)) * (1 - 0.35 * u);
@@ -983,7 +983,7 @@ export function createBouquetModel(/* opts = {} */) {
               bb = (46 + 76 * shade + vein * 34 * veinK + tipFresh * 16 + spec * 24) * baseAo * (1 - back * 0.22);
             } else if (matType === MAT_BUD) {
               // ============================================================
-              //  VIBRANT SATURATED RIBBED BUD (EMERALD -> CHARTREUSE -> ROSE-PINK!)
+              //  Ribbed bud (emerald -> chartreuse -> rose pink)
               // ============================================================
               const ribSeam = w0 * a0 + w1 * a1 + w2 * a2;
               const tipWhite = clamp((u - 0.86) * 7.0, 0, 1);
@@ -1009,11 +1009,11 @@ export function createBouquetModel(/* opts = {} */) {
               bb = bb * sh + spec * 34;
             } else if (matType === MAT_ENV_BODY) {
               // ============================================================
-              //  CRISP CREAM ENVELOPE POCKET (#fff0e2) WITH DARK WARM-TAUPE BORDER & FOLDS (#8c5e54)
+              //  Cream envelope pocket (#fff0e2) with taupe border and folds (#8c5e54)
               // ============================================================
               const au = u < 0 ? -u : u;
               const av = v < 0 ? -v : v;
-              // Crisp warm-taupe border outline around rectangle so envelope reads 100% cleanly!
+              // Taupe outline around the rectangle so the envelope edge stays visible
               const border = (au > 0.90 || av > 0.86) ? 1 : 0;
               // Bottom diagonal fold lines from (-1, -1) and (+1, -1) meeting near center
               const diagDist = Math.abs((v + 1) - (1 - au) * 1.05);
@@ -1038,7 +1038,7 @@ export function createBouquetModel(/* opts = {} */) {
               r *= sh; g *= sh; bb *= sh;
             } else if (matType === MAT_ENV_FLAP) {
               // ============================================================
-              //  3D HINGED TRIANGULAR TOP FLAP WITH CRISP DARK TAUPE V-LINES (#8c5e54)
+              //  Hinged triangular top flap with taupe V-lines (#8c5e54)
               // ============================================================
               const au = u < 0 ? -u : u;
               const vBorder = au > 0.80 ? clamp((au - 0.80) * 5.2, 0, 1) : 0;
@@ -1073,7 +1073,7 @@ export function createBouquetModel(/* opts = {} */) {
               r *= sh; g *= sh; bb *= sh;
             } else if (matType === MAT_ENV_LETTER) {
               // ============================================================
-              //  RISING IVORY LETTER CARD WITH ROSE HANDWRITTEN LINES
+              //  Ivory letter card with rose ruled lines
               // ============================================================
               const au = u < 0 ? -u : u;
               const border = (au > 0.90 || v > 0.90) ? 1 : 0;
@@ -1116,7 +1116,7 @@ export function createBouquetModel(/* opts = {} */) {
   }
 
   // --------------------------------------------------------------------------
-  //  Z-Buffered Aspect-Corrected 3D Ellipsoid & Curved Cylindrical Tube
+  //  Z-buffered ellipsoid and curved tube primitives
   // --------------------------------------------------------------------------
 
   function stampEllipsoid(wx, wy, wz, rxW, ryW, rot2d, id, rBase, gBase, bBase, rHi, gHi, bHi) {
@@ -1269,7 +1269,7 @@ export function createBouquetModel(/* opts = {} */) {
   }
 
   // --------------------------------------------------------------------------
-  //  1. Curved Emerald Stems & 3D Lance Leaves (ID.STEM)
+  //  1. Stems and lance leaves (ID.STEM)
   // --------------------------------------------------------------------------
 
   function evalQuadraticStem(bx, by, bz, cx, cy, cz, ex, ey, ez, phase, u, out) {
@@ -1375,7 +1375,7 @@ export function createBouquetModel(/* opts = {} */) {
   }
 
   // --------------------------------------------------------------------------
-  //  2. Sculpted Folded Purple Origami Wrapping Paper & Rose-Pink Satin Ribbon
+  //  2. Wrapping paper cone and satin ribbon
   // --------------------------------------------------------------------------
 
   // wrapping paper cone that goes all the way around the stems
@@ -1425,7 +1425,7 @@ export function createBouquetModel(/* opts = {} */) {
 
     for (let p = 0; p < CONE_PANELS; p++) {
       const thetaC = (p + 0.5) * (TWO_PI / CONE_PANELS);
-      // back panels unfold first then the front ones like the old wings
+      // back panels unfold first, then the front ones
       const frontness = (1 + Math.cos(thetaC)) * 0.5;
       const pProg = easeOutCubic(clamp(prog * 1.18 - frontness * 0.16, 0, 1));
       if (pProg <= 0.02) continue;
@@ -1512,7 +1512,7 @@ export function createBouquetModel(/* opts = {} */) {
     const frontProg = easeOutCubic(clamp((t - 1.15) / 1.75, 0, 1));
     if (frontProg <= 0.02) return;
 
-    // vivid rose pink satin ring sculpted teardrop bow and flowing tails
+    // rose-pink satin ring, teardrop bow and hanging tails
     const ribProg = easeOutCubic(clamp((t - 1.85) / 1.35, 0, 1));
     if (ribProg <= 0.02) return;
 
@@ -1829,7 +1829,7 @@ export function createBouquetModel(/* opts = {} */) {
   }
 
   // --------------------------------------------------------------------------
-  //  3. Sculpted 3D Stargazer Pink Oriental Lilies (ID.LILY_BASE + 0..4)
+  //  3. Stargazer lilies (ID.LILY_BASE + 0..6)
   // --------------------------------------------------------------------------
 
   function computeLilyCenter(idx) {
@@ -1864,7 +1864,7 @@ export function createBouquetModel(/* opts = {} */) {
 
     const L = f.radius * (0.48 + 0.52 * emerge) * (0.76 + 0.24 * bloomEase);
 
-    // 6 Arching Filaments + Crisp Bright Orange-Gold Anthers + Central Pistil
+    // 6 arching filaments with orange-gold anthers, plus the central pistil
     const stamenStart = f.bloomStart + 0.92;
     const stamenProg = easeOutCubic(clamp((t - stamenStart) / 1.15, 0, 1));
     if (stamenProg > 0.03) {
@@ -1909,7 +1909,7 @@ export function createBouquetModel(/* opts = {} */) {
         );
       }
 
-      // Central Pistil + stigma
+      // central pistil and stigma
       if (antherPop > 0.05) {
         const ff = L * 0.58 * stamenProg + 0.04 * L;
         const curve = L * 0.05 * stamenProg * stamenProg;
@@ -1937,7 +1937,7 @@ export function createBouquetModel(/* opts = {} */) {
       );
     }
 
-    // 6 Sculpted Recurved Star Tepals: inner 3 petals first (closer Z), then outer 3 sepals
+    // 6 recurved tepals: inner 3 petals first (closer Z), then outer 3 sepals
     const NU = 8, NV = 5, stride = NV + 1;
     mTint = f.tint;
     mDepthLit = f.depthLit;
@@ -1973,7 +1973,7 @@ export function createBouquetModel(/* opts = {} */) {
         const rBud = L * 0.20 * Math.pow(Math.sin(u * PI), 0.82);
         const hBud = L * (0.02 + 0.88 * u);
 
-        // Iconic Stargazer 6-pointed star projection with graceful backward tip recurve
+        // 6-pointed star shape with the tips curving backward
         const rOpen = L * splay * (0.03 + 1.02 * u - 0.04 * u * u * u);
         const hOpen = L * (0.21 * Math.sin(u * 2.10) - 0.20 * u * u * u + 0.03 * u);
 
@@ -1981,7 +1981,7 @@ export function createBouquetModel(/* opts = {} */) {
         const r = mix(rBud, rOpen, openFactor) + 0.055 * L * midLift;
         const h = mix(hBud, hOpen, openFactor) + 0.038 * L * openFactor * (1 - openFactor) * u + zLayer;
 
-        // Plusher velvety star lance profile while keeping sharp pointed tips & deep V-notches!
+        // wide lance profile with pointed tips and deep V-notches
         const baseW = Math.pow(Math.sin(u * PI), 0.78) * (1 - 0.28 * u);
         const halfW = L * (0.222 * widthScale * baseW + 0.009 * (1 - u * 0.58)) * (0.46 + 0.54 * openFactor);
 
@@ -2020,7 +2020,7 @@ export function createBouquetModel(/* opts = {} */) {
   }
 
   // --------------------------------------------------------------------------
-  //  4. 3 Plump, Vibrant Ribbed Teardrop Buds (ID.BUD)
+  //  4. Ribbed teardrop buds (ID.BUD)
   // --------------------------------------------------------------------------
 
   function renderBud(bud, t) {
@@ -2076,7 +2076,7 @@ export function createBouquetModel(/* opts = {} */) {
   }
 
   // --------------------------------------------------------------------------
-  //  5. Tucked Cream Envelope + Animated 3D Flap + Crimson Wax Heart Seal
+  //  5. Envelope, animated flap and wax heart seal
   // --------------------------------------------------------------------------
 
   function getEnvelopeBasis(t) {
@@ -2115,7 +2115,7 @@ export function createBouquetModel(/* opts = {} */) {
     const sFlap = Math.sin(flapAngle);
     const c32 = colorData32;
 
-    // 1. Bold Glowing Crimson Wax Heart Seal (#ff2850) with gentle heartbeat pulse once landed
+    // 1. Crimson wax heart seal (#ff2850); pulses like a heartbeat once it has landed
     // the screen facing heart stamp fades out once the front turns away
     const sealFade = fade * (1 - smoothstep(0.05, 0.42, open)) * smoothstep(0.15, 0.55, proj.facing);
     if (sealFade > 0.05) {
@@ -2179,7 +2179,7 @@ export function createBouquetModel(/* opts = {} */) {
       }
     }
 
-    // 2. 3D Hinged Triangular Top Flap (sits behind emerging letter once opened past 90°)
+    // 2. Hinged top flap (sits behind the letter once opened past 90°)
     const fNU = 3, fNV = 4, fStride = fNV + 1;
     for (let i = 0; i <= fNU; i++) {
       const tv = i / fNU;
@@ -2204,7 +2204,7 @@ export function createBouquetModel(/* opts = {} */) {
     mEnvInner = open > 0.52 ? 1 : 0;
     rasterGrid(fNU, fNV, ID.ENVELOPE, MAT_ENV_FLAP);
 
-    // 3. Rising Ivory Letter Sheet (tucked inside pocket below +hh, rises cleanly above flap)
+    // 3. Letter sheet (tucked below +hh inside the pocket, rises above the flap)
     if (letterRise > 0.02) {
       const lNU = 4, lNV = 3, lStride = lNV + 1;
       const lHW = eb.hw * 0.84;
@@ -2230,7 +2230,7 @@ export function createBouquetModel(/* opts = {} */) {
       rasterGrid(lNU, lNV, ID.ENVELOPE, MAT_ENV_LETTER);
     }
 
-    // 4. Cream Envelope Pocket Body
+    // 4. Envelope pocket
     const bNU = 3, bNV = 3, bStride = bNV + 1;
     for (let i = 0; i <= bNU; i++) {
       const v = (i / bNU) * 2 - 1;
@@ -2250,7 +2250,7 @@ export function createBouquetModel(/* opts = {} */) {
   }
 
   // --------------------------------------------------------------------------
-  //  Public Model Interface
+  //  Public interface
   // --------------------------------------------------------------------------
 
   // nearest lilies first so the z test rejects hidden petals early at any yaw
@@ -2276,7 +2276,7 @@ export function createBouquetModel(/* opts = {} */) {
     setupProjection(c, r, opts);
     ensureBuffers(colorCtx, idCtx, c, r);
 
-    // Front-to-back draw order maximizes Early-Z pixel rejection (< 4ms even at 300x145!)
+    // Draw front to back so the Z test rejects hidden cells early
     renderEnvelope(t, envelopeOpen, letterRise);
     sortLiliesByDepth();
     for (let i = 0; i < lilyOrder.length; i++) {
@@ -2292,7 +2292,7 @@ export function createBouquetModel(/* opts = {} */) {
     renderStemsAndLeaves(t);
     renderWrapSkirt(t);
 
-    // Paint exact anti-alias-free IDs: rgb(id * 20, 0, 0), alpha 255
+    // Paint IDs without anti-aliasing: rgb(id * 20, 0, 0), alpha 255
     const total = c * r;
     const i32 = idData32;
     if (i32) {

@@ -1,26 +1,23 @@
 /**
- * Dense ASCII Point-Cloud Renderer for the Blooming Stargazer Lily Bouquet.
+ * ASCII renderer for the bouquet.
  *
- * Converts the `cols x rows` RGBA color buffer rendered by `bouquetModel.js`
- * into thousands of razor-sharp, vividly colored monospace ASCII characters on
- * pure `#000000` black.
+ * Turns the `cols x rows` RGBA color buffer drawn by `bouquetModel.js` into
+ * colored monospace characters over a transparent canvas, plus the stars,
+ * stardust and tap ripples.
  *
- * Architecture:
- * - Fast path: 1-draw-call WebGL2 / WebGL1 fullscreen-triangle shader with a
- *   2x physical-resolution JetBrains Mono glyph atlas, 1-tap LINEAR sampling,
- *   and zero-overhead idle skip (`uHasRipples`) for locked 60fps even on
- *   software renderers.
- * - Automatic fallback: seamless Canvas2D renderer with matching density ramp,
- *   color shading, tap scatter/ripple wave, and hover shimmer (also selectable
- *   via `?renderer=2d`).
+ * - WebGL2 / WebGL1: one fullscreen-triangle draw call that samples a
+ *   JetBrains Mono glyph atlas baked at 2x physical resolution. The ripple
+ *   loop is skipped while no ripple is active (`uHasRipples`).
+ * - Canvas2D fallback with the same density ramp, colors, tap ripples and
+ *   hover shimmer. Used when WebGL is unavailable or with `?renderer=2d`.
  */
 
-// 16-level monospace ASCII shading ramp ordered strictly by visual ink density.
-// Index 0 is empty space; active cells map luminance -> indices 1..15 so even
-// deep crimson freckles and dark purple wrap folds remain crisp visible ASCII.
+// 16-level shading ramp ordered by ink density.
+// Index 0 is empty space; drawn cells map luminance to indices 1..15, so even
+// the dark freckles and the deep purple folds get a visible character.
 export const DENSITY_RAMP = ' .,:;-~=+*xo%#&@';
 
-// Easy-to-tune renderer constants (documented in README.md).
+// Renderer constants (mentioned in README.md).
 export const ASCII_CONFIG = {
   fontFamily: '"JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace',
   fontWeight: 500,
@@ -73,7 +70,7 @@ uniform float uCelebrate;  // 0.0..1.0 celebration shower boost when all 5 whisp
 uniform vec3 uHover;       // (cellX, cellY, strength 0..1)
 uniform vec4 uRipples[8];  // (cellX, cellY, ageSec, durationSec)
 uniform float uStarShift;  // star field drift in cells so space turns slowly with the bouquet
-uniform float uBacking;    // dark veil behind bouquet cells so glyphs stay crisp on the nebula
+uniform float uBacking;    // dark veil behind bouquet cells so glyphs stay readable over the nebula
 
 float hash12(vec2 p) {
   vec3 p3 = fract(vec3(p.xyx) * 0.1031);
@@ -196,8 +193,8 @@ void main() {
   float gridScale = max(uGrid.y, 54.0) * 0.01;
   float invGridScale = 1.0 / gridScale;
 
-  // 1. Tap scatter + expanding radial ripple + elastic re-form wave
-  //    (completely bypassed when idle for maximum frame throughput).
+  // 1. Tap scatter, expanding ripple and elastic re-form wave
+  //    (skipped entirely when no ripple is active).
   if (uHasRipples > 0.5) {
     vec2 cellOffset = vec2(0.0);
     for (int i = 0; i < 8; i++) {
@@ -214,7 +211,7 @@ void main() {
             float lp = clamp((age - delay) / span, 0.0, 1.0);
             if (lp > 0.0 && lp < 1.0) {
               float spatial = exp(-(dist * dist) / (2.0 * 8.6 * 8.6));
-              // Fast outward burst -> gentle elastic overshoot -> clean rest at lp=1.
+              // Fast outward burst, then a small elastic overshoot, at rest by lp=1.
               float env = sin(lp * 6.7544242) * pow(1.0 - lp, 2.0) * exp(-lp * 1.25) * 2.15;
               vec2 dir = dist > 0.001 ? (dVis / dist) : vec2(0.0);
               vec2 jitter = (hash22(cell + vec2(float(i) * 19.7, 5.3)) - 0.5) * 2.0;
@@ -251,10 +248,9 @@ void main() {
   }
   float backing = uBacking * src.a;
 
-  // 2. Peak-weighted luminance blend (62% maxChan) with gentle lift (~pow(0.95))
-  //    so saturated Stargazer hot-pink petals map straight into lush glowing
-  //    * x o % # glyphs, rims/anthers hit # & @, crimson freckles stay crisp
-  //    dark . : ;, and deep purple wrap pockets stay sparse - = +.
+  // 2. Peak-weighted luminance (62% max channel) with a slight lift (~pow(0.95)),
+  //    so the hot-pink petals land on * x o % #, rims and anthers on # & @,
+  //    the freckles on . : ; and the deep purple folds on - = +.
   float recLuma = dot(src.rgb, vec3(0.299, 0.587, 0.114));
   float maxChan = max(src.r, max(src.g, src.b));
   float shade = clamp(mix(recLuma, maxChan, 0.62) * src.a, 0.0, 1.0);
@@ -277,7 +273,7 @@ void main() {
     }
   }
 
-  // 4. Delicate living idle shimmer (strictly disabled on reducedMotion or time=0).
+  // 4. Idle shimmer (off under reduced motion or at time=0).
   float idleLift = 0.0;
   float highlightTwinkle = 0.0;
   if (activeMotion > 0.5) {
@@ -288,27 +284,27 @@ void main() {
     }
   }
 
-  // Map density -> glyph index 1..15 (+ subtle shimmer/ripple modulation).
+  // Map density to glyph index 1..15, nudged by shimmer and ripples.
   float glyphFloat = 1.0 + density * 14.0;
   glyphFloat += highlightTwinkle;
   glyphFloat += hoverWave * hoverFalloff * 1.15 * activeMotion;
   glyphFloat += rippleGlyphShift;
   float glyphIdx = clamp(floor(glyphFloat + 0.5), 1.0, 15.0);
 
-  // 5. Sample crisp 1-tap LINEAR glyph mask from 2x physical-resolution atlas.
+  // 5. Sample the glyph mask from the 2x atlas with one LINEAR tap.
   float rawAlpha = sampleGlyph1Tap(glyphIdx, localUv);
   if (rawAlpha < 0.03) {
     gl_FragColor = vec4(0.0, 0.0, 0.0, backing);
     return;
   }
 
-  // Radiant crisp stroke curve that glows vividly on pure #000000 while keeping
-  // clean black separation around every character cell.
+  // Stroke curve that brightens the glyph core while keeping a dark gap
+  // around every character cell.
   float glyphMask = smoothstep(0.03, 0.60, rawAlpha);
   float strokeCore = smoothstep(0.50, 0.90, rawAlpha);
 
-  // 6. Saturation-preserving radiant neon-on-black color (~pow(c,0.96)*1.24)
-  //    with multiplicative stroke core lift (zero white desaturation).
+  // 6. Color boost (~pow(c,0.96)*1.24) that keeps saturation, with the stroke
+  //    core lifted multiplicatively so bright cells don't wash out to white.
   vec3 vivid = src.rgb * (vec3(1.30) - vec3(0.06) * src.rgb);
   float hoverBright = hoverFalloff * (0.18 + 0.10 * (hoverWave * 0.5 + 0.5) * activeMotion);
   float totalGain = 1.0 + idleLift + hoverBright + rippleSparkle * 0.42;
@@ -399,8 +395,8 @@ function computeGridDimensions(cssW, cssH) {
 }
 
 function createGlyphAtlasCanvas(physCellW, physCellH) {
-  // Bake each glyph into an exact 2x physical-resolution tile preserving the
-  // true cell aspect ratio so 1-tap GL_LINEAR stays razor-sharp even at 4px micro-ASCII.
+  // Bake each glyph into a 2x physical-resolution tile with the real cell
+  // aspect ratio, so one GL_LINEAR tap stays sharp even at 4px cells.
   const physAspect = physCellW / Math.max(1, physCellH);
   const tileH = Math.max(12, Math.min(160, Math.round(physCellH * 2)));
   const tileW = Math.max(8, Math.min(96, Math.round(tileH * physAspect)));
@@ -412,8 +408,8 @@ function createGlyphAtlasCanvas(physCellW, physCellH) {
   const ctx = atlas.getContext('2d', { alpha: true });
   ctx.clearRect(0, 0, atlas.width, atlas.height);
 
-  // Leave ~14% pure-black breathing space around each character so micro-ASCII
-  // stays crisp and individually legible without adjacent #/@ fusing together.
+  // Leave ~14% empty margin around each character so neighbouring # and @
+  // don't merge at small sizes.
   const maxByHeight = tileH * 0.86;
   const maxByWidth = (tileW * 0.85) / 0.60;
   const fontSize = Math.max(6, Math.round(Math.min(maxByHeight, maxByWidth)));
@@ -1189,8 +1185,8 @@ export function createAsciiRenderer(canvasEl, options = {}) {
     const cy = Math.floor(cellY);
     if (cx < 0 || cy < 0 || cx >= cols || cy >= rows) return 0;
 
-    // Read a tiny 3x3 neighborhood so taps right on delicate petal tips or
-    // envelope edges feel forgiving and responsive.
+    // Read a 3x3 neighborhood so taps that land just off a petal tip or the
+    // envelope edge still count.
     const x0 = Math.max(0, cx - 1);
     const y0 = Math.max(0, cy - 1);
     const x1 = Math.min(cols - 1, cx + 1);
@@ -1205,7 +1201,7 @@ export function createAsciiRenderer(canvasEl, options = {}) {
       return Math.round(data[idx] / 20);
     };
 
-    // 1. Exact center pixel wins immediately if non-empty.
+    // 1. The center pixel wins if it isn't empty.
     const centerId = decode(cx, cy);
     if (centerId > 0) return centerId;
 
