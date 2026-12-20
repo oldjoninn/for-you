@@ -8,7 +8,10 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
-    "deploy": "node scripts/deploy-gh-pages.mjs"
+    "deploy": "node scripts/deploy-gh-pages.mjs",
+    "vault:init": "node scripts/vault-cli.mjs init",
+    "encrypt": "node scripts/vault-cli.mjs encrypt",
+    "decrypt": "node scripts/vault-cli.mjs decrypt"
   },
   "devDependencies": {
     "vite": "^8.4.4"

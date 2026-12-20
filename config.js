@@ -19,10 +19,12 @@ window.BOUQUET_CONFIG = {
   // Monthsaries grow from a rule: one bouquet on the same day each month,
   // counting from `since`, for `count` months. Each one gets its id
   // ("monthsary-1", "monthsary-2", …), occasion, heading, date and that
-  // month's birth flower where there is one (Jan carnation, Mar narcissus,
-  // Oct cosmos, Nov chrysanthemum, Dec narcissus; other months are an empty
-  // wrap). To write one's letter or change anything about it, add a bouquet
-  // below with the same id: its fields replace the generated ones.
+  // month's birth flower where there is one (Jan carnation, Feb violet,
+  // Mar narcissus, Apr daisy, May lily-of-the-valley, Jun rose, Jul larkspur,
+  // Aug poppy, Oct cosmos, Nov chrysanthemum, Dec narcissus; Sep is an empty
+  // wrap, and the 12th month is 1st Anniversary with an empty wrap). To write
+  // one's letter or change anything about it, add a bouquet below with the same
+  // id: its fields replace the generated ones.
   monthsaries: { since: "2026-09-06", count: 12 },
 
   // Optional "Send a heart" button at the end of each letter. It needs a
@@ -49,15 +51,23 @@ window.BOUQUET_CONFIG = {
   //              that isn't ready. Works on generated monthsaries too:
   //              { id: "monthsary-9", hidden: true }
   //   flower     "lily", "poinsettia", "peony", "cosmos", "chrysanthemum",
-  //              "narcissus", "carnation", or "none" for an empty wrap with
-  //              only the ribbon and the letter.
+  //              "narcissus", "carnation", "violet", "daisy",
+  //              "lily-of-the-valley", "rose", "larkspur", "poppy", or "none"
+  //              for an empty wrap with only the ribbon and the letter.
   //   palette    wrap and ribbon colors: "violet", "christmas", "valentine",
-  //              "sage", "burgundy", "navy", "lilac" or "monthsary". Leave it
-  //              out to use the flower's own colors.
+  //              "sage", "burgundy", "navy", "lilac", "monthsary", "amethyst",
+  //              "meadow", "forest", "crimson", "cobalt", or "terracotta".
+  //              Leave it out to use the flower's own colors.
   //   letter, bloomWhispers, budWhisper, allWhispersFound, music
   //              the same fields for each bouquet; see the birthday one below.
   //              Bouquets with flower "none" skip bloomWhispers, budWhisper
   //              and allWhispersFound, since there's nothing to tap.
+  //
+  // Local encryption commands keep letter text, whispers, song links, and reply
+  // endpoints out of git using the gitignored letters.private.js file:
+  //   npm run vault:init   create an encryption header and letters.private.js
+  //   npm run encrypt      seal letters.private.js into this file
+  //   npm run decrypt      restore plaintext into letters.private.js
   //
   // The build checks this file: a typo, a date that doesn't exist, an unknown
   // flower or palette, or two bouquets with one id stops the deploy with a

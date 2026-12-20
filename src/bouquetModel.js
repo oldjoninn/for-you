@@ -1,7 +1,8 @@
 // ============================================================================
 //  3D model of the garden bouquets: stargazer lilies, poinsettias, peonies,
-//  cosmos, chrysanthemums, paperwhite narcissus, carnations, or an empty wrap. Draws into the cols x rows colorCtx and idCtx with a
-//  per-cell Z-buffer.
+//  cosmos, chrysanthemums, paperwhite narcissus, carnations, violets, daisies,
+//  lily of the valley, roses, larkspur, poppies, or an empty wrap. Draws into
+//  the cols x rows colorCtx and idCtx with a per-cell Z-buffer.
 // ============================================================================
 
 export const BLOOM_DURATION = 8;
@@ -56,7 +57,8 @@ const MAT_TINT = 12;
 
 // flowers a bouquet can hold; 'none' is the empty wrap and ribbon
 export const FLOWERS = [
-  'lily', 'poinsettia', 'peony', 'cosmos', 'chrysanthemum', 'narcissus', 'carnation', 'none',
+  'lily', 'poinsettia', 'peony', 'cosmos', 'chrysanthemum', 'narcissus', 'carnation',
+  'violet', 'daisy', 'lily-of-the-valley', 'rose', 'larkspur', 'poppy', 'none',
 ];
 
 // Wrapping paper and ribbon colors per occasion. Paper color is
@@ -118,6 +120,48 @@ export const PALETTES = {
     satin: { base: [150, 58, 92], range: [90, 76, 74], spec: [0, 30, 24] },
     knot: [214, 96, 132, 255, 200, 216],
   },
+  // February violets: dusty plum/indigo paper, lavender-gold satin
+  amethyst: {
+    paper: { base: [42, 22, 66], shade: [104, 72, 134], edge: [96, 92, 68], ridge: [48, 38, 44], spec: [20, 18, 22] },
+    tissue: { base: [30, 16, 48], shade: [56, 36, 82], edge: [28, 24, 34] },
+    satin: { base: [168, 128, 156], range: [86, 90, 28], spec: [20, 26, 0] },
+    knot: [228, 188, 112, 255, 236, 188],
+  },
+  // April daisies: soft sky-sage paper, sunflower-gold satin
+  meadow: {
+    paper: { base: [34, 58, 60], shade: [98, 136, 128], edge: [86, 92, 72], ridge: [32, 40, 36], spec: [16, 20, 18] },
+    tissue: { base: [24, 42, 44], shade: [48, 78, 74], edge: [24, 30, 28] },
+    satin: { base: [194, 138, 20], range: [61, 84, 56], spec: [0, 32, 24] },
+    knot: [244, 192, 46, 255, 242, 162],
+  },
+  // May lily of the valley: deep emerald-moss paper, pearl-ivory satin
+  forest: {
+    paper: { base: [14, 42, 30], shade: [48, 108, 72], edge: [92, 112, 84], ridge: [36, 56, 38], spec: [16, 20, 18] },
+    tissue: { base: [10, 28, 20], shade: [26, 62, 42], edge: [22, 30, 24] },
+    satin: { base: [182, 178, 164], range: [70, 72, 76], spec: [0, 8, 10] },
+    knot: [236, 232, 218, 255, 255, 248],
+  },
+  // June roses: deep charcoal-plum paper, champagne-blush satin
+  crimson: {
+    paper: { base: [36, 18, 28], shade: [82, 52, 66], edge: [110, 80, 86], ridge: [44, 34, 38], spec: [18, 16, 18] },
+    tissue: { base: [24, 12, 20], shade: [48, 28, 38], edge: [26, 22, 24] },
+    satin: { base: [190, 146, 138], range: [65, 82, 80], spec: [0, 22, 20] },
+    knot: [240, 198, 186, 255, 238, 228],
+  },
+  // July larkspur: twilight slate-blue paper, periwinkle-silver satin
+  cobalt: {
+    paper: { base: [20, 28, 56], shade: [64, 82, 134], edge: [96, 112, 124], ridge: [38, 46, 58], spec: [18, 20, 24] },
+    tissue: { base: [14, 18, 38], shade: [34, 46, 80], edge: [22, 26, 34] },
+    satin: { base: [142, 150, 192], range: [92, 92, 63], spec: [0, 18, 24] },
+    knot: [194, 202, 242, 244, 248, 255],
+  },
+  // August poppies: warm espresso-charcoal paper, coral-amber satin
+  terracotta: {
+    paper: { base: [44, 26, 22], shade: [104, 68, 52], edge: [118, 84, 58], ridge: [50, 36, 28], spec: [18, 14, 12] },
+    tissue: { base: [30, 18, 14], shade: [58, 38, 28], edge: [28, 22, 18] },
+    satin: { base: [186, 82, 48], range: [69, 86, 62], spec: [0, 36, 24] },
+    knot: [242, 126, 78, 255, 204, 154],
+  },
 };
 
 // the palette a flower gets when its bouquet names none
@@ -129,6 +173,12 @@ export const DEFAULT_PALETTE = {
   chrysanthemum: 'burgundy',
   narcissus: 'navy',
   carnation: 'lilac',
+  violet: 'amethyst',
+  daisy: 'meadow',
+  'lily-of-the-valley': 'forest',
+  rose: 'crimson',
+  larkspur: 'cobalt',
+  poppy: 'terracotta',
   none: 'monthsary',
 };
 
@@ -154,6 +204,30 @@ const PETAL_TINTS = {
   carnation: {
     base: [176, 22, 64], body: [244, 70, 112], rim: [255, 178, 196], deep: [196, 26, 68],
     back: [238, 150, 172], bud: [96, 160, 96], rimAmt: 0.6, deepAmt: 0.5, striA: 0.05, striF: 24,
+  },
+  violet: {
+    base: [74, 28, 134], body: [166, 98, 244], rim: [232, 198, 255], deep: [102, 40, 168],
+    back: [142, 98, 208], bud: [84, 148, 88], rimAmt: 0.55, deepAmt: 0.45, striA: 0.05, striF: 20,
+  },
+  daisy: {
+    base: [220, 212, 188], body: [248, 248, 244], rim: [255, 255, 255], deep: [232, 228, 214],
+    back: [204, 212, 220], bud: [120, 174, 102], rimAmt: 0.35, deepAmt: 0.25, striA: 0.03, striF: 12,
+  },
+  lilyOfTheValley: {
+    base: [188, 214, 190], body: [244, 248, 240], rim: [255, 255, 252], deep: [214, 228, 214],
+    back: [198, 214, 204], bud: [126, 184, 116], rimAmt: 0.45, deepAmt: 0.2, striA: 0.03, striF: 16,
+  },
+  rose: {
+    base: [118, 12, 32], body: [238, 42, 76], rim: [255, 138, 158], deep: [138, 14, 36],
+    back: [194, 52, 78], bud: [68, 134, 72], rimAmt: 0.5, deepAmt: 0.65, striA: 0.04, striF: 18,
+  },
+  larkspur: {
+    base: [46, 76, 194], body: [108, 162, 255], rim: [208, 232, 255], deep: [58, 92, 212],
+    back: [106, 138, 224], bud: [86, 148, 112], rimAmt: 0.55, deepAmt: 0.35, striA: 0.05, striF: 18,
+  },
+  poppy: {
+    base: [44, 14, 18], body: [244, 58, 30], rim: [255, 148, 86], deep: [128, 20, 20],
+    back: [216, 72, 46], bud: [92, 146, 76], rimAmt: 0.45, deepAmt: 0.5, striA: 0.06, striF: 26,
   },
 };
 
@@ -220,6 +294,60 @@ const FLOWER_TRAITS = {
       { rgb: [238, 236, 246], hi: [255, 255, 255], size: 1 },
       { rgb: [255, 186, 208], hi: [255, 228, 238], size: 1 },
       { rgb: [186, 148, 236], hi: [230, 212, 255], size: 1 },
+    ],
+  },
+  // white sprigs, lavender waxflower and warm gold statice around the violets
+  violet: {
+    buds: 'round', budPink: 0.65, butterflies: true, leafShade: 0.86,
+    filler: [
+      { rgb: [238, 236, 248], hi: [255, 255, 255], size: 1 },
+      { rgb: [188, 132, 242], hi: [236, 214, 255], size: 0.95 },
+      { rgb: [244, 206, 86], hi: [255, 242, 182], size: 0.9 },
+    ],
+  },
+  // white sprigs, sunny gold waxflower and soft sky-blue statice around the daisies
+  daisy: {
+    buds: 'round', budPink: 0, butterflies: true, leafShade: 0.95,
+    filler: [
+      { rgb: [242, 244, 240], hi: [255, 255, 255], size: 1 },
+      { rgb: [248, 206, 48], hi: [255, 244, 162], size: 0.95 },
+      { rgb: [152, 202, 236], hi: [222, 244, 255], size: 0.9 },
+    ],
+  },
+  // delicate pearl sprigs, pale mint waxflower and fern-sage statice around lily of the valley
+  'lily-of-the-valley': {
+    buds: null, butterflies: false, leafShade: 0.82,
+    filler: [
+      { rgb: [236, 244, 238], hi: [255, 255, 255], size: 0.95 },
+      { rgb: [192, 232, 198], hi: [240, 255, 242], size: 0.88 },
+      { rgb: [148, 192, 162], hi: [218, 242, 224], size: 0.9 },
+    ],
+  },
+  // baby's breath, blush-ivory waxflower and deep berry statice around the roses
+  rose: {
+    buds: 'ribbed', budPink: 0.95, butterflies: true, leafShade: 0.78,
+    filler: [
+      { rgb: [244, 240, 244], hi: [255, 255, 255], size: 1 },
+      { rgb: [252, 212, 208], hi: [255, 244, 242], size: 0.95 },
+      { rgb: [176, 48, 76], hi: [240, 140, 162], size: 0.9 },
+    ],
+  },
+  // white sprigs, periwinkle waxflower and misty silver-blue statice around the larkspur
+  larkspur: {
+    buds: 'ribbed', budPink: 0.25, butterflies: true, leafShade: 0.88,
+    filler: [
+      { rgb: [234, 240, 252], hi: [255, 255, 255], size: 1 },
+      { rgb: [142, 174, 246], hi: [218, 232, 255], size: 0.95 },
+      { rgb: [176, 198, 228], hi: [230, 242, 255], size: 0.9 },
+    ],
+  },
+  // warm ivory sprigs, coral-orange waxflower and golden wheat statice around the poppies
+  poppy: {
+    buds: 'round', budPink: 0.75, butterflies: true, leafShade: 0.84,
+    filler: [
+      { rgb: [248, 240, 224], hi: [255, 255, 248], size: 0.95 },
+      { rgb: [248, 126, 72], hi: [255, 210, 176], size: 1.0 },
+      { rgb: [228, 184, 96], hi: [255, 236, 176], size: 0.9 },
     ],
   },
   none: { buds: null, butterflies: false, leafShade: 1.0, filler: null },
@@ -2927,6 +3055,733 @@ export function createBouquetModel(/* opts = {} */) {
     }
   }
 
+  // --------------------------------------------------------------------------
+  //  3e. Birth-month flowers: violet, daisy, lily of the valley, rose,
+  //      larkspur, poppy (same slots and IDs as the lilies)
+  // --------------------------------------------------------------------------
+
+  const subBasis = { fx: 0, fy: 0, fz: 0, rx: 0, ry: 0, rz: 0, ux: 0, uy: 0, uz: 0 };
+  const tubeP0 = { x: 0, y: 0, z: 0 };
+  const tubeP1 = { x: 0, y: 0, z: 0 };
+  const racP0 = { x: 0, y: 0, z: 0 };
+  const racP1 = { x: 0, y: 0, z: 0 };
+  const racP2 = { x: 0, y: 0, z: 0 };
+  const racPt = { x: 0, y: 0, z: 0 };
+  const spirePt = { x: 0, y: 0, z: 0 };
+  const rosePk = { r: 0, h: 0 };
+
+  function evalSegTube(u, out) {
+    out.x = tubeP0.x + (tubeP1.x - tubeP0.x) * u;
+    out.y = tubeP0.y + (tubeP1.y - tubeP0.y) * u;
+    out.z = tubeP0.z + (tubeP1.z - tubeP0.z) * u;
+  }
+
+  function evalRacemeTube(u, out) {
+    const iu = 1 - u;
+    out.x = iu * iu * racP0.x + 2 * iu * u * racP1.x + u * u * racP2.x;
+    out.y = iu * iu * racP0.y + 2 * iu * u * racP1.y + u * u * racP2.y;
+    out.z = iu * iu * racP0.z + 2 * iu * u * racP1.z + u * u * racP2.z;
+  }
+
+  function buildTiltedBasis(src, tx, ty, out) {
+    let fx = src.fx + src.rx * tx + src.ux * ty;
+    let fy = src.fy + src.ry * tx + src.uy * ty;
+    let fz = src.fz + src.rz * tx + src.uz * ty;
+    const fLen = Math.hypot(fx, fy, fz) || 1;
+    fx /= fLen; fy /= fLen; fz /= fLen;
+    out.fx = fx; out.fy = fy; out.fz = fz;
+
+    let rx = src.rx;
+    let ry = src.ry;
+    let rz = src.rz;
+    const dotRF = rx * fx + ry * fy + rz * fz;
+    rx -= fx * dotRF; ry -= fy * dotRF; rz -= fz * dotRF;
+    const rLen = Math.hypot(rx, ry, rz) || 1;
+    rx /= rLen; ry /= rLen; rz /= rLen;
+    out.rx = rx; out.ry = ry; out.rz = rz;
+
+    out.ux = fy * rz - fz * ry;
+    out.uy = fz * rx - fx * rz;
+    out.uz = fx * ry - fy * rx;
+  }
+
+  function buildAxisBasis(fx, fy, fz, refX, refY, refZ, out) {
+    const fLen = Math.hypot(fx, fy, fz) || 1;
+    fx /= fLen; fy /= fLen; fz /= fLen;
+    out.fx = fx; out.fy = fy; out.fz = fz;
+
+    let rx = refY * fz - refZ * fy;
+    let ry = refZ * fx - refX * fz;
+    let rz = refX * fy - refY * fx;
+    let rLen = Math.hypot(rx, ry, rz);
+    if (rLen < 1e-4) {
+      rx = fz; ry = 0; rz = -fx;
+      rLen = Math.hypot(rx, ry, rz) || 1;
+    }
+    rx /= rLen; ry /= rLen; rz /= rLen;
+    out.rx = rx; out.ry = ry; out.rz = rz;
+
+    out.ux = fy * rz - fz * ry;
+    out.uy = fz * rx - fx * rz;
+    out.uz = fx * ry - fy * rx;
+  }
+
+  // ---- violet: asymmetric 5-petal face + 2 smaller angled companions
+  const VIOLET_BLOOMS = [
+    { ox: 0.00, oy: -0.04, oz: 0.10, tiltX: 0.00, tiltY: -0.08, scale: 0.62, delay: 0.00 },
+    { ox: -0.36, oy: 0.22, oz: -0.02, tiltX: -0.40, tiltY: 0.26, scale: 0.48, delay: 0.10 },
+    { ox: 0.35, oy: -0.10, oz: -0.02, tiltX: 0.38, tiltY: 0.18, scale: 0.46, delay: 0.18 },
+  ];
+  const VIOLET_PETALS = [
+    { phi: PI * 0.64, len: 0.90, wid: 0.44, lift: 0.14, cup: 0.10, deep: 0.55, zOff: 0.030, notch: 0.00 },
+    { phi: PI * 0.36, len: 0.90, wid: 0.44, lift: 0.14, cup: 0.10, deep: 0.50, zOff: 0.018, notch: 0.00 },
+    { phi: PI * 0.98, len: 0.84, wid: 0.38, lift: 0.06, cup: 0.12, deep: 0.25, zOff: 0.006, notch: 0.00 },
+    { phi: PI * 0.02, len: 0.84, wid: 0.38, lift: 0.06, cup: 0.12, deep: 0.25, zOff: 0.006, notch: 0.00 },
+    { phi: -PI * 0.50, len: 1.04, wid: 0.56, lift: -0.02, cup: 0.16, deep: 0.00, zOff: -0.010, notch: 0.07 },
+  ];
+
+  function renderViolet(idx, t) {
+    if (!setupHead(idx, t, 1.12, 0.20)) return;
+    const { cx, cy, cz, L, raw, id } = hd;
+    const NU = 5, NV = 4, stride = NV + 1;
+    tint = PETAL_TINTS.violet;
+
+    for (let b = 0; b < VIOLET_BLOOMS.length; b++) {
+      const bl = VIOLET_BLOOMS[b];
+      const open = easeOutCubic(clamp((raw - bl.delay) / (1 - bl.delay), 0, 1));
+      const S = L * bl.scale * (0.62 + 0.38 * open);
+      const bx = cx + basis.rx * (bl.ox * L) + basis.ux * (bl.oy * L) + basis.fx * (bl.oz * L);
+      const by = cy + basis.ry * (bl.ox * L) + basis.uy * (bl.oy * L) + basis.fy * (bl.oz * L);
+      const bz = cz + basis.rz * (bl.ox * L) + basis.uz * (bl.oy * L) + basis.fz * (bl.oz * L);
+
+      if (b > 0) {
+        tubeP0.x = cx - basis.fx * L * 0.16;
+        tubeP0.y = cy - basis.fy * L * 0.16;
+        tubeP0.z = cz - basis.fz * L * 0.16;
+        tubeP1.x = bx; tubeP1.y = by; tubeP1.z = bz;
+        drawTube3D(evalSegTube, 1.0, 3, L * 0.024, L * 0.016, ID.STEM, 26, 98, 52, 94, 206, 118);
+      }
+
+      buildTiltedBasis(basis, bl.tiltX, bl.tiltY, subBasis);
+
+      // Golden-yellow throat at the center of the violet face
+      const eye = easeOutBack(clamp((open - 0.18) / 0.65, 0, 1));
+      if (eye > 0.04) {
+        const er = S * 0.105 * eye;
+        const ef = S * 0.058;
+        stampEllipsoid(
+          bx + subBasis.fx * ef,
+          by + subBasis.fy * ef,
+          bz + subBasis.fz * ef,
+          er, er * 0.88, 0, id,
+          236, 178, 22, 255, 242, 132
+        );
+        const fr = er * 0.58;
+        const ff = S * 0.048;
+        const lx = S * 0.085;
+        const ly = -S * 0.075;
+        stampEllipsoid(
+          bx + subBasis.rx * -lx + subBasis.ux * ly + subBasis.fx * ff,
+          by + subBasis.ry * -lx + subBasis.uy * ly + subBasis.fy * ff,
+          bz + subBasis.rz * -lx + subBasis.uz * ly + subBasis.fz * ff,
+          fr, fr, 0, id, 224, 152, 20, 255, 232, 110
+        );
+        stampEllipsoid(
+          bx + subBasis.rx * lx + subBasis.ux * ly + subBasis.fx * ff,
+          by + subBasis.ry * lx + subBasis.uy * ly + subBasis.fy * ff,
+          bz + subBasis.rz * lx + subBasis.uz * ly + subBasis.fz * ff,
+          fr, fr, 0, id, 224, 152, 20, 255, 232, 110
+        );
+      }
+
+      for (let k = 0; k < VIOLET_PETALS.length; k++) {
+        const P = VIOLET_PETALS[k];
+        const phi = P.phi + (b - 1) * 0.08;
+        const cPhi = Math.cos(phi), sPhi = Math.sin(phi);
+        const pdx = subBasis.rx * cPhi + subBasis.ux * sPhi;
+        const pdy = subBasis.ry * cPhi + subBasis.uy * sPhi;
+        const pdz = subBasis.rz * cPhi + subBasis.uz * sPhi;
+        const tdx = -subBasis.rx * sPhi + subBasis.ux * cPhi;
+        const tdy = -subBasis.ry * sPhi + subBasis.uy * cPhi;
+        const tdz = -subBasis.rz * sPhi + subBasis.uz * cPhi;
+        const len = S * P.len;
+        const zOff = S * P.zOff;
+        mRing = P.deep;
+        mOuterDim = 0.86 + 0.14 * (1 - P.deep);
+
+        for (let i = 0; i <= NU; i++) {
+          const u = i / NU;
+          const rBud = len * 0.16 * Math.sin(u * PI * 0.9);
+          const hBud = len * (0.02 + 0.78 * u);
+          const rOpen = len * (0.06 + 0.94 * u);
+          const hOpen = zOff + len * (P.lift * u + P.cup * Math.sin(u * PI) - 0.08 * u * u);
+          const r0 = mix(rBud, rOpen, open);
+          const h0 = mix(hBud, hOpen, open);
+          const e = (u - 0.58) / 0.52;
+          const prof = Math.sqrt(Math.max(0.02, 1 - e * e * 0.92));
+          const halfW = len * P.wid * prof * (0.42 + 0.58 * open);
+
+          for (let j = 0; j <= NV; j++) {
+            const v = (j / NV) * 2 - 1;
+            const idx2 = i * stride + j;
+            const av = v < 0 ? -v : v;
+            const r = r0 * (1 - P.notch * Math.pow(u, 4) * (1 - av));
+            const velvet = len * 0.09 * v * v * Math.sin(u * PI * 0.9) * (0.4 + 0.6 * open);
+            const tt = v * halfW;
+            vWx[idx2] = bx + pdx * r + subBasis.fx * (h0 + velvet) + tdx * tt;
+            vWy[idx2] = by + pdy * r + subBasis.fy * (h0 + velvet) + tdy * tt;
+            vWz[idx2] = bz + pdz * r + subBasis.fz * (h0 + velvet) + tdz * tt;
+            vU[idx2] = u;
+            vV[idx2] = v;
+            vAux[idx2] = 0;
+          }
+        }
+        mSeed = hd.seed + b * 19 + k * 7;
+        mOpen = open;
+        mBudGreen = 1 - smoothstep(0.06, 0.42, open);
+        rasterGrid(NU, NV, id, MAT_TINT);
+      }
+    }
+  }
+
+  // ---- daisy: domed golden-amber disc with 18 narrow white ray petals in two staggered rings
+  const DAISY_DISC_RINGS = [
+    { count: 1, rad: 0.000, fwd: 0.130, dotR: 0.056, br: 196, bg: 118, bb: 12, hr: 255, hg: 224, hb: 92 },
+    { count: 6, rad: 0.068, fwd: 0.112, dotR: 0.046, br: 224, bg: 152, bb: 16, hr: 255, hg: 232, hb: 108 },
+    { count: 12, rad: 0.130, fwd: 0.080, dotR: 0.042, br: 238, bg: 174, bb: 24, hr: 255, hg: 242, hb: 128 },
+    { count: 16, rad: 0.184, fwd: 0.040, dotR: 0.036, br: 186, bg: 114, bb: 14, hr: 252, hg: 212, hb: 82 },
+  ];
+
+  function renderDaisy(idx, t) {
+    if (!setupHead(idx, t, 1.02)) return;
+    const { cx, cy, cz, L, raw, id } = hd;
+
+    const disc = easeOutBack(clamp((raw - 0.12) / 0.65, 0, 1));
+    if (disc > 0.04) {
+      // Solid inner dome prevents gaps between florets at steep angles
+      const baseR = L * 0.175 * disc;
+      const baseF = L * 0.048;
+      stampEllipsoid(
+        cx + basis.fx * baseF,
+        cy + basis.fy * baseF,
+        cz + basis.fz * baseF,
+        baseR, baseR, 0, id,
+        186, 118, 14, 248, 212, 86
+      );
+      for (let ring = 0; ring < DAISY_DISC_RINGS.length; ring++) {
+        const D = DAISY_DISC_RINGS[ring];
+        const rr = L * D.rad * (0.4 + 0.6 * disc);
+        const ff = L * D.fwd;
+        const dr = L * D.dotR * disc;
+        for (let k = 0; k < D.count; k++) {
+          const ang = k * (TWO_PI / D.count) + ring * 0.35;
+          const ca = Math.cos(ang), sa = Math.sin(ang);
+          stampEllipsoid(
+            cx + (basis.rx * ca + basis.ux * sa) * rr + basis.fx * ff,
+            cy + (basis.ry * ca + basis.uy * sa) * rr + basis.fy * ff,
+            cz + (basis.rz * ca + basis.uz * sa) * rr + basis.fz * ff,
+            dr, dr, 0, id,
+            D.br, D.bg, D.bb, D.hr, D.hg, D.hb
+          );
+        }
+      }
+    }
+
+    const NU = 5, NV = 2, stride = NV + 1;
+    tint = PETAL_TINTS.daisy;
+    for (let ring = 0; ring < 2; ring++) {
+      const n = 9;
+      const delay = ring === 0 ? 0.0 : 0.08;
+      const open = easeOutCubic(clamp((raw - delay) / (1 - delay), 0, 1));
+      const len = L * (ring === 0 ? 1.0 : 0.92);
+      const zOff = ring === 0 ? 0 : L * 0.018;
+      mRing = ring === 0 ? 0.35 : 0;
+      mOuterDim = ring === 0 ? 0.94 : 1.0;
+
+      for (let k = 0; k < n; k++) {
+        const phi = (k + ring * 0.5) * (TWO_PI / n) + hd.seed * 0.11;
+        const cPhi = Math.cos(phi), sPhi = Math.sin(phi);
+        const pdx = basis.rx * cPhi + basis.ux * sPhi;
+        const pdy = basis.ry * cPhi + basis.uy * sPhi;
+        const pdz = basis.rz * cPhi + basis.uz * sPhi;
+        const tdx = -basis.rx * sPhi + basis.ux * cPhi;
+        const tdy = -basis.ry * sPhi + basis.uy * cPhi;
+        const tdz = -basis.rz * sPhi + basis.uz * cPhi;
+
+        for (let i = 0; i <= NU; i++) {
+          const u = i / NU;
+          const rBud = len * (0.14 + 0.10 * Math.sin(u * PI));
+          const hBud = len * (0.04 + 0.68 * u);
+          const rOpen = len * (0.16 + 0.84 * u);
+          const hOpen = zOff + len * (0.06 * Math.sin(u * 2.4) - 0.05 * u * u);
+          const r = mix(rBud, rOpen, open);
+          const h = mix(hBud, hOpen, open);
+          const prof = Math.pow(Math.sin(Math.min(u, 0.98) * PI), 0.55) * (1 - 0.06 * u) + 0.18 * (1 - u);
+          const halfW = len * 0.115 * prof * (0.52 + 0.48 * open);
+
+          for (let j = 0; j <= NV; j++) {
+            const v = (j / NV) * 2 - 1;
+            const av = v < 0 ? -v : v;
+            const idx2 = i * stride + j;
+            const fold = -0.022 * len * (1 - av) * (0.4 + 0.6 * open);
+            const tt = v * halfW;
+            vWx[idx2] = cx + pdx * r + basis.fx * (h + fold) + tdx * tt;
+            vWy[idx2] = cy + pdy * r + basis.fy * (h + fold) + tdy * tt;
+            vWz[idx2] = cz + pdz * r + basis.fz * (h + fold) + tdz * tt;
+            vU[idx2] = u;
+            vV[idx2] = v;
+            vAux[idx2] = 0;
+          }
+        }
+        mSeed = hd.seed + ring * 17 + k * 5;
+        mOpen = open;
+        mBudGreen = 1 - smoothstep(0.06, 0.40, open);
+        rasterGrid(NU, NV, id, MAT_TINT);
+      }
+    }
+  }
+
+  // ---- lily of the valley: arching green raceme with 6 dangling scalloped pearl bells
+  const LILY_VALLEY_BELLS = [
+    { u: 0.20, size: 0.62, side: -0.05, drop: 0.22, delay: 0.00 },
+    { u: 0.35, size: 0.56, side: 0.07, drop: 0.20, delay: 0.08 },
+    { u: 0.49, size: 0.50, side: -0.06, drop: 0.18, delay: 0.16 },
+    { u: 0.63, size: 0.44, side: 0.06, drop: 0.16, delay: 0.24 },
+    { u: 0.77, size: 0.38, side: -0.05, drop: 0.14, delay: 0.32 },
+    { u: 0.90, size: 0.31, side: 0.03, drop: 0.11, delay: 0.40 },
+  ];
+
+  function renderLilyOfTheValley(idx, t) {
+    if (!setupHead(idx, t, 1.0, 0.18)) return;
+    const { cx, cy, cz, L, raw, id } = hd;
+    const archSide = (idx & 1) ? 1 : -1;
+    let hx = basis.fx * 0.72 + basis.rx * 0.48 * archSide;
+    let hz = basis.fz * 0.72 + basis.rz * 0.48 * archSide;
+    const hLen = Math.hypot(hx, hz) || 1;
+    hx /= hLen; hz /= hLen;
+    // Perpendicular horizontal direction for subtle side stagger of bells
+    const px = -hz, pz = hx;
+    const fxOff = basis.fx * L * 0.22;
+    const fyOff = basis.fy * L * 0.10;
+    const fzOff = basis.fz * L * 0.22;
+
+    racP0.x = cx + fxOff - hx * L * 0.22;
+    racP0.y = cy + fyOff - L * 0.48;
+    racP0.z = cz + fzOff - hz * L * 0.22;
+    racP1.x = cx + fxOff + hx * L * 0.04;
+    racP1.y = cy + fyOff + L * 0.72;
+    racP1.z = cz + fzOff + hz * L * 0.04;
+    racP2.x = cx + fxOff + hx * L * 0.78;
+    racP2.y = cy + fyOff + L * 0.24;
+    racP2.z = cz + fzOff + hz * L * 0.78;
+
+    const racemeProg = easeOutCubic(clamp(raw * 1.35, 0, 1));
+    drawTube3D(evalRacemeTube, racemeProg, 10, L * 0.042, L * 0.016, ID.STEM, 22, 92, 46, 98, 206, 118);
+
+    const cNU = 4, cNV = 12, cStride = cNV + 1;
+    tint = PETAL_TINTS.lilyOfTheValley;
+
+    for (let b = 0; b < LILY_VALLEY_BELLS.length; b++) {
+      const B = LILY_VALLEY_BELLS[b];
+      if (racemeProg < B.u * 0.85) continue;
+      const open = easeOutCubic(clamp((raw - B.delay) / (1 - B.delay), 0, 1));
+      if (open <= 0.03) continue;
+
+      evalRacemeTube(B.u, racPt);
+      const outX = hx * L * 0.14 + px * L * B.side;
+      const outZ = hz * L * 0.14 + pz * L * B.side;
+      const bx = racPt.x + outX;
+      const by = racPt.y - L * B.drop;
+      const bz = racPt.z + outZ;
+
+      tubeP0.x = racPt.x; tubeP0.y = racPt.y; tubeP0.z = racPt.z;
+      tubeP1.x = bx; tubeP1.y = by + L * 0.02; tubeP1.z = bz;
+      drawTube3D(evalSegTube, 1.0, 2, L * 0.016, L * 0.011, ID.STEM, 26, 102, 52, 104, 212, 126);
+
+      // Inverted bell hanging downward with gentle outward nod
+      buildAxisBasis(hx * 0.24, -1.0, hz * 0.24, px, 0, pz, subBasis);
+      const bs = L * B.size * (0.50 + 0.50 * open);
+      const depth = bs * 1.12;
+      mRing = b >= 4 ? 0.35 : 0.0;
+      mOuterDim = 0.90 + 0.10 * (1 - b * 0.08);
+
+      for (let i = 0; i <= cNU; i++) {
+        const u = i / cNU;
+        const flare = 0.22 + 0.62 * Math.sin(Math.min(u * 1.15, 1) * PI * 0.65) + 0.28 * u * u * u * open;
+        const radBase = bs * flare * 0.62;
+        const fwd = depth * u;
+        for (let j = 0; j <= cNV; j++) {
+          const th = (j / cNV) * TWO_PI;
+          const sc = 0.5 + 0.5 * Math.cos(th * 6);
+          const rad = radBase * (1 + 0.16 * sc * u * u * open);
+          const lip = depth * 0.12 * sc * u * u * u * open;
+          const ct = Math.cos(th), st = Math.sin(th);
+          const idx2 = i * cStride + j;
+          vWx[idx2] = bx + (subBasis.rx * ct + subBasis.ux * st) * rad + subBasis.fx * (fwd + lip);
+          vWy[idx2] = by + (subBasis.ry * ct + subBasis.uy * st) * rad + subBasis.fy * (fwd + lip);
+          vWz[idx2] = bz + (subBasis.rz * ct + subBasis.uz * st) * rad + subBasis.fz * (fwd + lip);
+          vU[idx2] = u;
+          vV[idx2] = Math.sin(th * 3);
+          vAux[idx2] = 0;
+        }
+      }
+      mSeed = hd.seed + b * 11;
+      mOpen = open;
+      mBudGreen = 1 - smoothstep(0.08, 0.45, open);
+      rasterGrid(cNU, cNV, id, MAT_TINT);
+
+      // Soft warm stamen pearl peeking at the mouth of open lower bells
+      if (b < 4 && open > 0.35) {
+        const sr = bs * 0.14 * open;
+        const sf = depth * 0.88;
+        stampEllipsoid(
+          bx + subBasis.fx * sf,
+          by + subBasis.fy * sf,
+          bz + subBasis.fz * sf,
+          sr, sr, 0, id,
+          212, 198, 92, 255, 248, 178
+        );
+      }
+    }
+  }
+
+  // ---- rose: 5 concentric spiral rings with dark upright inner scroll and recurved outer lips
+  const ROSE_RINGS = [
+    { n: 3, len: 0.36, wid: 0.68, up: 0.96, cup: 0.24, curl: 0.14, recurve: 0.08, delay: 0.34, deep: 1.00 },
+    { n: 4, len: 0.50, wid: 0.68, up: 0.80, cup: 0.28, curl: 0.08, recurve: 0.22, delay: 0.25, deep: 0.82 },
+    { n: 5, len: 0.66, wid: 0.68, up: 0.60, cup: 0.24, curl: 0.04, recurve: 0.36, delay: 0.16, deep: 0.56 },
+    { n: 5, len: 0.82, wid: 0.70, up: 0.38, cup: 0.14, curl: 0.00, recurve: 0.48, delay: 0.08, deep: 0.28 },
+    { n: 6, len: 0.98, wid: 0.72, up: 0.16, cup: 0.04, curl: 0.00, recurve: 0.56, delay: 0.00, deep: 0.00 },
+  ];
+
+  function roseProfile(u, R, ringIdx, open, L, out) {
+    const ballR = L * 0.26 * (1 - 0.06 * (ROSE_RINGS.length - 1 - ringIdx));
+    const a = u * PI * 0.88;
+    const len = L * R.len;
+    const rOpen = len * (0.04 + 0.96 * u) * (1 - R.up * 0.64) - R.curl * len * u * u * u;
+    const hOpen = len * (R.up * 0.92 * u + R.cup * u * u);
+    out.r = mix(ballR * Math.sin(a), rOpen, open);
+    out.h = mix(ballR * (1 - Math.cos(a)), hOpen, open);
+  }
+
+  function renderRose(idx, t) {
+    if (!setupHead(idx, t, 0.84, 0.22)) return;
+    const { cx, cy, cz, L, raw, id } = hd;
+    const bfx = basis.fx, bfy = basis.fy, bfz = basis.fz;
+
+    // Green calyx cup behind the rose head
+    tubeP0.x = cx + bfx * L * 0.04;
+    tubeP0.y = cy + bfy * L * 0.04;
+    tubeP0.z = cz + bfz * L * 0.04;
+    tubeP1.x = cx - bfx * L * 0.38;
+    tubeP1.y = cy - bfy * L * 0.38;
+    tubeP1.z = cz - bfz * L * 0.38;
+    drawTube3D(evalSegTube, 1.0, 4, L * 0.18, L * 0.07, id, 30, 104, 52, 114, 206, 122);
+
+    // Tight dark crimson inner scroll bud core
+    const coreOpen = easeOutCubic(raw);
+    const coreR = L * 0.085 * (0.55 + 0.45 * coreOpen);
+    stampEllipsoid(
+      cx + bfx * L * 0.09,
+      cy + bfy * L * 0.09,
+      cz + bfz * L * 0.09,
+      coreR, coreR, 0, id,
+      86, 8, 22, 168, 24, 52
+    );
+
+    const NU = 6, NV = 5, stride = NV + 1;
+    tint = PETAL_TINTS.rose;
+
+    for (let ring = 0; ring < ROSE_RINGS.length; ring++) {
+      const R = ROSE_RINGS[ring];
+      const open = easeOutCubic(clamp((raw - R.delay) / (1 - R.delay), 0, 1));
+      const len = L * R.len;
+      mRing = R.deep;
+      mOuterDim = 0.78 + 0.22 * (1 - R.deep);
+      const scrollTwist = ring < 2 ? 0.24 * (2 - ring) : 0.08;
+
+      for (let k = 0; k < R.n; k++) {
+        const phi = k * (TWO_PI / R.n) + ring * 0.78 + hd.seed * 0.13;
+        const cPhi = Math.cos(phi), sPhi = Math.sin(phi);
+        const pdx = basis.rx * cPhi + basis.ux * sPhi;
+        const pdy = basis.ry * cPhi + basis.uy * sPhi;
+        const pdz = basis.rz * cPhi + basis.uz * sPhi;
+        const tdx = -basis.rx * sPhi + basis.ux * cPhi;
+        const tdy = -basis.ry * sPhi + basis.uy * cPhi;
+        const tdz = -basis.rz * sPhi + basis.uz * cPhi;
+
+        for (let i = 0; i <= NU; i++) {
+          const u = i / NU;
+          roseProfile(u, R, ring, open, L, rosePk);
+          const r = rosePk.r, h = rosePk.h;
+          const u2 = u < 1 ? Math.min(1, u + 0.04) : u - 0.04;
+          roseProfile(u2, R, ring, open, L, rosePk);
+          const sgn = u < 1 ? 1 : -1;
+          const dr = (rosePk.r - r) * sgn, dh = (rosePk.h - h) * sgn;
+          const dl = Math.hypot(dr, dh) || 1;
+          const nr = -dh / dl, nh = dr / dl;
+
+          const e = (u - 0.56) / 0.56;
+          const prof = Math.sqrt(Math.max(0.02, 1 - e * e * 0.94));
+          const halfW = len * R.wid * prof * (0.50 + 0.50 * open);
+          const lip = u > 0.72 ? (u - 0.72) / 0.28 : 0;
+          const lipCurve = lip * lip;
+
+          for (let j = 0; j <= NV; j++) {
+            const v = (j / NV) * 2 - 1;
+            const av = v < 0 ? -v : v;
+            const idx2 = i * stride + j;
+            const d = len * 0.16 * v * v * Math.sin(u * PI * 0.92) * (0.45 + 0.55 * open);
+            // Rolled recurved lip for u > 0.72 with classic pointed center peak
+            const rr = r + nr * d + len * lipCurve * R.recurve * 0.44 * open * (1 - 0.45 * v * v) +
+              len * lip * (1 - av) * 0.07 * open;
+            const hh = h + nh * d - len * lipCurve * R.recurve * 0.36 * open;
+            const tt = v * halfW + len * scrollTwist * v * u * 0.18;
+            vWx[idx2] = cx + pdx * rr + bfx * hh + tdx * tt;
+            vWy[idx2] = cy + pdy * rr + bfy * hh + tdy * tt;
+            vWz[idx2] = cz + pdz * rr + bfz * hh + tdz * tt;
+            vU[idx2] = u;
+            vV[idx2] = v;
+            vAux[idx2] = 0;
+          }
+        }
+        mSeed = hd.seed + ring * 13 + k * 7;
+        mOpen = open;
+        mBudGreen = 1 - smoothstep(0.02, 0.26, open);
+        rasterGrid(NU, NV, id, MAT_TINT);
+      }
+    }
+  }
+
+  // ---- larkspur: tall tapering spire with 8 stacked 5-petal cobalt star florets
+  const LARKSPUR_LEVELS = [
+    { u: 0.12, size: 0.58, out: 0.20, delay: 0.00, bud: false },
+    { u: 0.25, size: 0.54, out: 0.19, delay: 0.06, bud: false },
+    { u: 0.38, size: 0.50, out: 0.17, delay: 0.12, bud: false },
+    { u: 0.50, size: 0.45, out: 0.15, delay: 0.18, bud: false },
+    { u: 0.62, size: 0.40, out: 0.13, delay: 0.24, bud: false },
+    { u: 0.74, size: 0.35, out: 0.11, delay: 0.30, bud: false },
+    { u: 0.85, size: 0.29, out: 0.08, delay: 0.36, bud: false },
+    { u: 0.96, size: 0.24, out: 0.04, delay: 0.42, bud: true },
+  ];
+
+  function renderLarkspur(idx, t) {
+    if (!setupHead(idx, t, 1.0, 0.18)) return;
+    const { cx, cy, cz, L, raw, id } = hd;
+
+    // Blend basis.fx with basis.ux so the spire rises boldly upright while fanning outward
+    let sx = basis.fx * 0.38 + basis.ux * 0.92;
+    let sy = basis.fy * 0.38 + basis.uy * 0.92;
+    let sz = basis.fz * 0.38 + basis.uz * 0.92;
+    const sLen = Math.hypot(sx, sy, sz) || 1;
+    sx /= sLen; sy /= sLen; sz /= sLen;
+
+    const spireBaseX = cx + basis.fx * L * 0.16 - sx * L * 0.56;
+    const spireBaseY = cy + basis.fy * L * 0.10 - sy * L * 0.56;
+    const spireBaseZ = cz + basis.fz * L * 0.16 - sz * L * 0.56;
+    const spireH = L * 1.72;
+    const spireProg = easeOutCubic(clamp(raw * 1.35, 0, 1));
+
+    tubeP0.x = spireBaseX; tubeP0.y = spireBaseY; tubeP0.z = spireBaseZ;
+    tubeP1.x = spireBaseX + sx * spireH;
+    tubeP1.y = spireBaseY + sy * spireH;
+    tubeP1.z = spireBaseZ + sz * spireH;
+    drawTube3D(evalSegTube, spireProg, 10, L * 0.044, L * 0.015, ID.STEM, 22, 94, 48, 92, 206, 118);
+
+    const NU = 4, NV = 2, stride = NV + 1;
+    tint = PETAL_TINTS.larkspur;
+
+    for (let fl = 0; fl < LARKSPUR_LEVELS.length; fl++) {
+      const LV = LARKSPUR_LEVELS[fl];
+      if (spireProg < LV.u * 0.85) continue;
+      const open = easeOutCubic(clamp((raw - LV.delay) / (1 - LV.delay), 0, 1));
+      if (open <= 0.03) continue;
+
+      const ang = fl * 2.18 + hd.seed * 0.25;
+      const ca = Math.cos(ang), sa = Math.sin(ang);
+      const radX = basis.rx * ca + basis.fx * sa;
+      const radY = basis.ry * ca + basis.fy * sa;
+      const radZ = basis.rz * ca + basis.fz * sa;
+      // Remove component along spire axis so florets radiate cleanly perpendicular to stem
+      const dotS = radX * sx + radY * sy + radZ * sz;
+      let oxDir = radX - sx * dotS;
+      let oyDir = radY - sy * dotS;
+      let ozDir = radZ - sz * dotS;
+      const oLen = Math.hypot(oxDir, oyDir, ozDir) || 1;
+      oxDir /= oLen; oyDir /= oLen; ozDir /= oLen;
+
+      spirePt.x = spireBaseX + sx * (spireH * LV.u);
+      spirePt.y = spireBaseY + sy * (spireH * LV.u);
+      spirePt.z = spireBaseZ + sz * (spireH * LV.u);
+
+      const fs = L * LV.size * (0.50 + 0.50 * open);
+      const offDist = L * LV.out;
+      const fx = spirePt.x + oxDir * offDist;
+      const fy = spirePt.y + oyDir * offDist;
+      const fz = spirePt.z + ozDir * offDist;
+
+      if (!LV.bud) {
+        tubeP0.x = spirePt.x; tubeP0.y = spirePt.y; tubeP0.z = spirePt.z;
+        tubeP1.x = fx; tubeP1.y = fy; tubeP1.z = fz;
+        drawTube3D(evalSegTube, 1.0, 2, L * 0.017, L * 0.012, ID.STEM, 26, 98, 52, 96, 206, 120);
+
+        buildAxisBasis(oxDir + sx * 0.28, oyDir + sy * 0.28, ozDir + sz * 0.28, sx, sy, sz, subBasis);
+
+        const eye = easeOutBack(clamp((open - 0.16) / 0.65, 0, 1));
+        if (eye > 0.04) {
+          const er = fs * 0.17 * eye;
+          const ef = fs * 0.065;
+          stampEllipsoid(
+            fx + subBasis.fx * ef,
+            fy + subBasis.fy * ef,
+            fz + subBasis.fz * ef,
+            er, er, 0, id,
+            224, 228, 244, 255, 255, 255
+          );
+        }
+
+        mRing = fl * 0.08;
+        mOuterDim = 0.88 + 0.12 * (1 - fl * 0.06);
+        for (let k = 0; k < 5; k++) {
+          const phi = k * (TWO_PI / 5) + fl * 0.4;
+          const cPhi = Math.cos(phi), sPhi = Math.sin(phi);
+          const pdx = subBasis.rx * cPhi + subBasis.ux * sPhi;
+          const pdy = subBasis.ry * cPhi + subBasis.uy * sPhi;
+          const pdz = subBasis.rz * cPhi + subBasis.uz * sPhi;
+          const tdx = -subBasis.rx * sPhi + subBasis.ux * cPhi;
+          const tdy = -subBasis.ry * sPhi + subBasis.uy * cPhi;
+          const tdz = -subBasis.rz * sPhi + subBasis.uz * cPhi;
+
+          for (let i = 0; i <= NU; i++) {
+            const u = i / NU;
+            const rBud = fs * 0.14 * Math.sin(u * PI);
+            const hBud = fs * (0.04 + 0.72 * u);
+            const rOpen = fs * (0.06 + 0.94 * u);
+            const hOpen = fs * (0.10 * Math.sin(u * 2.1) - 0.06 * u * u);
+            const r = mix(rBud, rOpen, open);
+            const h = mix(hBud, hOpen, open);
+            const prof = Math.pow(Math.sin(Math.min(u, 0.999) * PI), 0.72) * (1 - 0.28 * u) + 0.04 * (1 - u);
+            const halfW = fs * 0.34 * prof * (0.45 + 0.55 * open);
+
+            for (let j = 0; j <= NV; j++) {
+              const v = (j / NV) * 2 - 1;
+              const idx2 = i * stride + j;
+              const fold = -0.04 * fs * (1 - Math.abs(v));
+              const tt = v * halfW;
+              vWx[idx2] = fx + pdx * r + subBasis.fx * (h + fold) + tdx * tt;
+              vWy[idx2] = fy + pdy * r + subBasis.fy * (h + fold) + tdy * tt;
+              vWz[idx2] = fz + pdz * r + subBasis.fz * (h + fold) + tdz * tt;
+              vU[idx2] = u;
+              vV[idx2] = v;
+              vAux[idx2] = 0;
+            }
+          }
+          mSeed = hd.seed + fl * 9 + k;
+          mOpen = open;
+          mBudGreen = 1 - smoothstep(0.06, 0.38, open);
+          rasterGrid(NU, NV, id, MAT_TINT);
+        }
+      } else {
+        // Closed cobalt bud crowning the spire tip
+        const br = fs * 0.36;
+        stampEllipsoid(fx, fy, fz, br, br * 1.45, 0, id, 62, 92, 214, 178, 206, 255);
+      }
+    }
+  }
+
+  // ---- poppy: 4 broad crinkled silky scarlet petals around a charcoal seed pod and dark/gold anthers
+  function renderPoppy(idx, t) {
+    if (!setupHead(idx, t, 0.84)) return;
+    const { cx, cy, cz, L, raw, id } = hd;
+    const podProg = easeOutBack(clamp((raw - 0.14) / 0.65, 0, 1));
+
+    if (podProg > 0.04) {
+      const podR = L * 0.135 * podProg;
+      const podF = L * 0.14;
+      stampEllipsoid(
+        cx + basis.fx * podF,
+        cy + basis.fy * podF,
+        cz + basis.fz * podF,
+        podR, podR, 0, id,
+        36, 36, 42, 108, 114, 102
+      );
+      const aCount = 10;
+      const aRing = L * 0.185 * (0.45 + 0.55 * podProg);
+      const aRad = L * 0.032 * podProg;
+      const aFwd = L * 0.095;
+      for (let k = 0; k < aCount; k++) {
+        const ang = k * (TWO_PI / aCount) + hd.seed * 0.1;
+        const ca = Math.cos(ang), sa = Math.sin(ang);
+        const odd = k & 1;
+        stampEllipsoid(
+          cx + (basis.rx * ca + basis.ux * sa) * aRing + basis.fx * aFwd,
+          cy + (basis.ry * ca + basis.uy * sa) * aRing + basis.fy * aFwd,
+          cz + (basis.rz * ca + basis.uz * sa) * aRing + basis.fz * aFwd,
+          aRad, aRad, 0, id,
+          odd ? 42 : 56, odd ? 32 : 40, odd ? 38 : 30,
+          odd ? 212 : 240, odd ? 174 : 196, odd ? 62 : 76
+        );
+      }
+    }
+
+    const NU = 6, NV = 8, stride = NV + 1;
+    tint = PETAL_TINTS.poppy;
+    for (let k = 0; k < 4; k++) {
+      const inner = k >= 2;
+      const delay = inner ? 0.10 : 0.0;
+      const open = easeOutCubic(clamp((raw - delay) / (1 - delay), 0, 1));
+      const phi = hd.seed * 0.2 + (k % 2) * PI + (inner ? PI * 0.5 : 0);
+      const cPhi = Math.cos(phi), sPhi = Math.sin(phi);
+      const pdx = basis.rx * cPhi + basis.ux * sPhi;
+      const pdy = basis.ry * cPhi + basis.uy * sPhi;
+      const pdz = basis.rz * cPhi + basis.uz * sPhi;
+      const tdx = -basis.rx * sPhi + basis.ux * cPhi;
+      const tdy = -basis.ry * sPhi + basis.uy * cPhi;
+      const tdz = -basis.rz * sPhi + basis.uz * cPhi;
+      const len = L * (inner ? 0.96 : 1.0);
+      const zOff = inner ? 0.025 * L : 0;
+      const wid = inner ? 0.84 : 0.88;
+      const seed = hd.seed + k * 13;
+      mRing = inner ? 0.22 : 0.0;
+      mOuterDim = inner ? 0.96 : 1.0;
+
+      for (let i = 0; i <= NU; i++) {
+        const u = i / NU;
+        const rBud = len * 0.28 * Math.sin(u * PI * 0.92);
+        const hBud = len * (0.02 + 0.82 * u);
+        const rOpen = len * (0.08 + 0.92 * u);
+        const hOpen = zOff + len * (0.14 * u + 0.24 * u * u - 0.04 * Math.sin(u * PI));
+        const r = mix(rBud, rOpen, open);
+        const h0 = mix(hBud, hOpen, open);
+        const prof = Math.pow(Math.sin(Math.min(u * 0.92 + 0.08, 1) * PI * 0.62), 0.72) *
+          (0.20 + 0.80 * Math.pow(u, 0.45)) * (1 - 0.12 * Math.pow(u, 6));
+        const halfW = len * wid * prof * (0.42 + 0.58 * open);
+        const colorU = clamp((u - 0.14) / 0.72, 0, 1);
+
+        for (let j = 0; j <= NV; j++) {
+          const v = (j / NV) * 2 - 1;
+          const idx2 = i * stride + j;
+          const cup = len * 0.12 * v * v * Math.sin(u * PI * 0.9) * (0.4 + 0.6 * open);
+          const crinkle = len * (
+            0.048 * Math.sin(v * 7.5 + u * 3.8 + seed) +
+            0.024 * Math.sin(v * 13.0 - u * 5.0 + seed * 1.7)
+          ) * Math.pow(u, 1.3) * (0.3 + 0.7 * open);
+          const tt = v * halfW;
+          vWx[idx2] = cx + pdx * r + basis.fx * (h0 + cup + crinkle) + tdx * tt;
+          vWy[idx2] = cy + pdy * r + basis.fy * (h0 + cup + crinkle) + tdy * tt;
+          vWz[idx2] = cz + pdz * r + basis.fz * (h0 + cup + crinkle) + tdz * tt;
+          vU[idx2] = colorU;
+          vV[idx2] = v;
+          vAux[idx2] = 0;
+        }
+      }
+      mSeed = seed;
+      mOpen = open;
+      mBudGreen = 1 - smoothstep(0.04, 0.30, open);
+      rasterGrid(NU, NV, id, MAT_TINT);
+    }
+  }
+
   const HEAD_RENDERERS = {
     lily: renderLily,
     poinsettia: renderPoinsettia,
@@ -2935,6 +3790,12 @@ export function createBouquetModel(/* opts = {} */) {
     chrysanthemum: renderChrysanthemum,
     narcissus: renderNarcissus,
     carnation: renderCarnation,
+    violet: renderViolet,
+    daisy: renderDaisy,
+    'lily-of-the-valley': renderLilyOfTheValley,
+    rose: renderRose,
+    larkspur: renderLarkspur,
+    poppy: renderPoppy,
   };
 
   // --------------------------------------------------------------------------

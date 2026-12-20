@@ -16,6 +16,14 @@ import {
   isOpenAt,
   daysBetween,
 } from './garden.js';
+import {
+  deriveVaultKey,
+  exportVaultKey,
+  importVaultKey,
+  unsealJson,
+  verifyVaultKey,
+  verifyPreviewPassphrase,
+} from './vault.js';
 
 const gardenConfig = window.BOUQUET_CONFIG || {};
 const DEFAULT_LETTER_FRAME = {
@@ -54,6 +62,10 @@ const BREEZE_DRAG_SPEED = 1.1; // px per ms a drag must exceed before it rustles
 const BREEZE_DRAG_GAIN = 0.16; // breeze strength from the speed above that threshold
 const TURN_HINT_KEY = 'for-you-turn-hint-seen';
 const GARDEN_STORE_KEY = 'for-you-garden-v1';
+const PREVIEW_SESSION_KEY = 'for-you-preview-unlocked';
+const VAULT_KEY_STORAGE = 'for-you-vault-key-v1';
+const SECRET_TAP_COUNT = 5;
+const SECRET_TAP_WINDOW_MS = 2500;
 const MAX_TIMER_MS = 60 * 60 * 1000; // re-check the clock at least hourly
 const LETTER_SWIPE_PX = 48; // horizontal swipe distance that turns a letter page
 
@@ -73,6 +85,9 @@ const urlParams = typeof window !== 'undefined' && window.location
 const isOgMode = urlParams.get('og') === '1';
 const isAutoplayMode = urlParams.get('autoplay') === '1';
 const isDebugMode = Boolean(import.meta.env && import.meta.env.DEV) || urlParams.get('debug') === '1';
+const isLocalHost = typeof window !== 'undefined' && window.location
+  ? /^(localhost|127\.0\.0\.1|\[::1\])$/.test(window.location.hostname)
+  : false;
 
 const reducedMotionQuery = typeof window.matchMedia === 'function'
   ? window.matchMedia('(prefers-reduced-motion: reduce)')
@@ -80,6 +95,26 @@ const reducedMotionQuery = typeof window.matchMedia === 'function'
 
 function prefersReducedMotion() {
   return Boolean(reducedMotionQuery && reducedMotionQuery.matches);
+}
+
+function readSessionPreview() {
+  try {
+    return window.sessionStorage.getItem(PREVIEW_SESSION_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+function writeSessionPreview(enabled) {
+  try {
+    if (enabled) {
+      window.sessionStorage.setItem(PREVIEW_SESSION_KEY, '1');
+    } else {
+      window.sessionStorage.removeItem(PREVIEW_SESSION_KEY);
+    }
+  } catch {
+    // storage may be blocked
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -97,10 +132,16 @@ const FLOWER_NAMES = {
   chrysanthemum: 'chrysanthemum',
   narcissus: 'narcissus',
   carnation: 'carnation',
+  violet: 'violet',
+  daisy: 'daisy',
+  'lily-of-the-valley': 'lily of the valley',
+  rose: 'rose',
+  larkspur: 'larkspur',
+  poppy: 'poppy',
 };
 const SWITCH_FADE_MS = 260;
-// ?preview=1 opens every bouquet early for checking letters before their day
-const isPreviewMode = urlParams.get('preview') === '1';
+// ?preview=1 works only on local dev/loopback hosts; deployed hosts unlock via secret trigger
+let isPreviewMode = (urlParams.get('preview') === '1' && (Boolean(import.meta.env && import.meta.env.DEV) || isLocalHost)) || readSessionPreview();
 const garden = buildGarden(gardenConfig);
 const store = loadStore();
 saveStore();
@@ -159,6 +200,9 @@ function saveStore() {
 }
 
 function rememberFound(id, set) {
+  if (isOgMode || isPreviewMode) {
+    return;
+  }
   foundByBouquet.set(id, new Set(set));
   store.found[id] = Array.from(set).sort();
   saveStore();
@@ -169,7 +213,7 @@ function isSeen(bouquet) {
 }
 
 function markSeen(bouquet) {
-  if (!bouquet || isSeen(bouquet) || !isBouquetOpen(bouquet) || isOgMode) {
+  if (!bouquet || isSeen(bouquet) || !isBouquetOpen(bouquet) || isOgMode || isPreviewMode) {
     return;
   }
   store.seen.push(bouquet.id);
@@ -322,6 +366,20 @@ const musicPanel = document.getElementById('music-panel');
 const musicEmbedSlot = document.getElementById('music-embed-slot');
 const musicOpenLink = document.getElementById('music-open-link');
 
+const secretPreviewBtn = document.getElementById('secret-preview-btn');
+const previewExitBtn = document.getElementById('preview-exit-btn');
+const passphraseBackdrop = document.getElementById('passphrase-backdrop');
+const passphraseModal = document.getElementById('passphrase-modal');
+const passphraseEyebrow = document.getElementById('passphrase-eyebrow');
+const passphraseTitle = document.getElementById('passphrase-title');
+const passphraseNote = document.getElementById('passphrase-note');
+const passphraseForm = document.getElementById('passphrase-form');
+const passphraseInput = document.getElementById('passphrase-input');
+const passphraseToggleBtn = document.getElementById('passphrase-toggle-btn');
+const passphraseError = document.getElementById('passphrase-error');
+const passphraseCancelBtn = document.getElementById('passphrase-cancel-btn');
+const passphraseSubmitBtn = document.getElementById('passphrase-submit-btn');
+
 // Animation & interaction state
 let model = null;
 let renderer = null;
@@ -407,6 +465,435 @@ let unlockTimer = null;
 let lastActivityAt = performance.now();
 let isResting = false;
 let autoTurned = 0; // radians the showcase turn has covered since the last touch
+
+// Vault encryption and secret preview state
+const SEALED_FIELDS = ['letter', 'bloomWhispers', 'budWhisper', 'allWhispersFound', 'music'];
+let vaultKey = null;
+const decryptedIds = new Set();
+let decryptedReplyEndpoint = null;
+let vaultInitDone = false;
+let unlockBusy = false;
+let passphraseState = null; // { mode: 'vault' | 'preview', onSuccess, lastFocus }
+let secretTapTimes = [];
+
+function hasEncryption() {
+  const enc = gardenConfig.encryption;
+  return Boolean(
+    enc &&
+    typeof enc === 'object' &&
+    typeof enc.salt === 'string' &&
+    enc.salt &&
+    typeof enc.check === 'string' &&
+    enc.check
+  );
+}
+
+function isBouquetSealed(bouquet) {
+  return Boolean(
+    bouquet &&
+    typeof bouquet.sealed === 'string' &&
+    bouquet.sealed &&
+    !decryptedIds.has(bouquet.id)
+  );
+}
+
+async function decryptBouquet(bouquet) {
+  if (!vaultKey || !isBouquetSealed(bouquet)) {
+    return false;
+  }
+  try {
+    const payload = await unsealJson(bouquet.sealed, vaultKey, bouquet.id);
+    if (!payload || typeof payload !== 'object' || Array.isArray(payload)) {
+      throw new Error('Decrypted payload is not an object');
+    }
+    for (let i = 0; i < SEALED_FIELDS.length; i += 1) {
+      const field = SEALED_FIELDS[i];
+      if (Object.prototype.hasOwnProperty.call(payload, field) && payload[field] !== undefined) {
+        bouquet[field] = payload[field];
+      }
+    }
+    decryptedIds.add(bouquet.id);
+    return true;
+  } catch (err) {
+    console.warn(`Failed to decrypt bouquet "${bouquet.id}":`, err);
+    return false;
+  }
+}
+
+async function decryptOpenBouquets() {
+  if (!vaultKey) {
+    return false;
+  }
+  let changed = false;
+  if (
+    gardenConfig.reply &&
+    typeof gardenConfig.reply.sealed === 'string' &&
+    gardenConfig.reply.sealed &&
+    !decryptedReplyEndpoint
+  ) {
+    try {
+      const endpoint = await unsealJson(gardenConfig.reply.sealed, vaultKey, '__reply__');
+      if (typeof endpoint === 'string' && /^https:\/\//i.test(endpoint.trim())) {
+        decryptedReplyEndpoint = endpoint.trim();
+        changed = true;
+      }
+    } catch (err) {
+      console.warn('Failed to decrypt reply endpoint:', err);
+    }
+  }
+  for (let i = 0; i < garden.length; i += 1) {
+    const b = garden[i];
+    if (isBouquetOpen(b) && isBouquetSealed(b)) {
+      if (await decryptBouquet(b)) {
+        changed = true;
+      }
+    }
+  }
+  return changed;
+}
+
+function readSavedVaultKey() {
+  try {
+    const parsed = JSON.parse(window.localStorage.getItem(VAULT_KEY_STORAGE) || 'null');
+    if (
+      !parsed ||
+      typeof parsed !== 'object' ||
+      typeof parsed.salt !== 'string' ||
+      typeof parsed.key !== 'string'
+    ) {
+      return null;
+    }
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+async function saveVaultKey(key) {
+  if (isPreviewMode || isOgMode || !hasEncryption() || !key) {
+    return;
+  }
+  try {
+    const exported = await exportVaultKey(key);
+    window.localStorage.setItem(
+      VAULT_KEY_STORAGE,
+      JSON.stringify({ salt: gardenConfig.encryption.salt, key: exported })
+    );
+  } catch {
+    // storage may be full or blocked
+  }
+}
+
+function clearSavedVaultKey() {
+  try {
+    window.localStorage.removeItem(VAULT_KEY_STORAGE);
+  } catch {
+    // storage may be blocked
+  }
+}
+
+function updateGridLockButton() {
+  const lockBtn = document.getElementById('garden-lock-btn');
+  if (lockBtn) {
+    lockBtn.hidden = !(hasEncryption() && Boolean(vaultKey) && !isPreviewMode);
+  }
+}
+
+async function restoreSavedVaultKey() {
+  try {
+    if (!hasEncryption()) {
+      return;
+    }
+    const saved = readSavedVaultKey();
+    if (!saved) {
+      return;
+    }
+    if (saved.salt !== gardenConfig.encryption.salt) {
+      clearSavedVaultKey();
+      return;
+    }
+    const key = await importVaultKey(saved.key);
+    const valid = await verifyVaultKey(gardenConfig.encryption, key);
+    if (!valid) {
+      clearSavedVaultKey();
+      return;
+    }
+    if (vaultKey) {
+      return;
+    }
+    vaultKey = key;
+    await decryptOpenBouquets();
+    applyBouquetCopy();
+    updateWhisperProgress();
+    updateBloomCaption();
+    updateTurnHint();
+    updateGridLockButton();
+  } catch {
+    clearSavedVaultKey();
+  } finally {
+    vaultInitDone = true;
+  }
+}
+
+function updatePreviewControls() {
+  document.body.classList.toggle('is-preview-mode', isPreviewMode);
+  if (secretPreviewBtn) {
+    secretPreviewBtn.hidden = !introDismissed || isOgMode || isPreviewMode;
+  }
+  if (previewExitBtn) {
+    previewExitBtn.hidden = !introDismissed || isOgMode || !isPreviewMode;
+  }
+}
+
+async function enterPreviewMode() {
+  isPreviewMode = true;
+  writeSessionPreview(true);
+  updatePreviewControls();
+  if (vaultKey) {
+    await decryptOpenBouquets();
+  }
+  updateGridLockButton();
+  refreshLockState();
+}
+
+function forceCloseLetter() {
+  clearLineTimers();
+  if (activeTweens.envelopeOpen) {
+    clearTimeout(activeTweens.envelopeOpen.fallbackTimer);
+    const resolve = activeTweens.envelopeOpen.resolve;
+    activeTweens.envelopeOpen = null;
+    resolve();
+  }
+  if (activeTweens.letterRise) {
+    clearTimeout(activeTweens.letterRise.fallbackTimer);
+    const resolve = activeTweens.letterRise.resolve;
+    activeTweens.letterRise = null;
+    resolve();
+  }
+  if (letterModal) {
+    letterModal.classList.remove('is-open', 'is-closing');
+  }
+  if (letterBackdrop) {
+    letterBackdrop.classList.remove('is-closing');
+    letterBackdrop.hidden = true;
+  }
+  letterRise = 0;
+  envelopeOpen = 0;
+  isLetterOpen = false;
+  isAnimating = false;
+  setBackgroundInert(isGardenGridOpen || !introDismissed || Boolean(passphraseState));
+  updateWhisperProgress();
+  updateTurnHint();
+}
+
+function exitPreviewMode() {
+  isPreviewMode = false;
+  writeSessionPreview(false);
+  updatePreviewControls();
+  if (isLetterOpen && !isOpenAt(config, Date.now())) {
+    forceCloseLetter();
+  }
+  updateGridLockButton();
+  refreshLockState();
+}
+
+function openPassphraseModal(mode, onSuccess = null) {
+  if (!passphraseBackdrop || !passphraseModal || !passphraseInput) {
+    return;
+  }
+  const lastFocus = passphraseState ? passphraseState.lastFocus : document.activeElement;
+  passphraseState = { mode, onSuccess, lastFocus };
+  unlockBusy = false;
+
+  const isPreviewPrompt = mode === 'preview';
+  if (passphraseEyebrow) {
+    passphraseEyebrow.textContent = isPreviewPrompt ? 'Owner preview' : 'Sealed for you';
+  }
+  if (passphraseTitle) {
+    passphraseTitle.textContent = isPreviewPrompt ? 'Enter preview passphrase' : 'Enter your passphrase';
+  }
+  if (passphraseNote) {
+    passphraseNote.textContent = isPreviewPrompt
+      ? 'Opens upcoming bouquets in this tab without saving progress.'
+      : (isPreviewMode
+        ? 'Only kept for this tab while previewing.'
+        : 'Your device will remember it after this.');
+  }
+  passphraseInput.value = '';
+  passphraseInput.type = 'password';
+  passphraseInput.placeholder = 'Passphrase';
+  if (passphraseToggleBtn) {
+    passphraseToggleBtn.setAttribute('aria-pressed', 'false');
+    passphraseToggleBtn.setAttribute('aria-label', 'Show passphrase');
+    passphraseToggleBtn.textContent = 'Show';
+  }
+  if (passphraseError) {
+    passphraseError.textContent = '';
+  }
+  if (passphraseSubmitBtn) {
+    passphraseSubmitBtn.disabled = false;
+    passphraseSubmitBtn.textContent = isPreviewPrompt ? 'Preview' : 'Unlock';
+  }
+
+  passphraseBackdrop.hidden = false;
+  setBackgroundInert(true);
+  try {
+    passphraseInput.focus({ preventScroll: true });
+  } catch {
+    passphraseInput.focus();
+  }
+}
+
+function closePassphraseModal({ restoreFocus = true } = {}) {
+  if (!passphraseBackdrop) {
+    return;
+  }
+  const prev = passphraseState;
+  passphraseState = null;
+  unlockBusy = false;
+  passphraseBackdrop.hidden = true;
+  if (passphraseInput) {
+    passphraseInput.value = '';
+    passphraseInput.type = 'password';
+  }
+  if (passphraseToggleBtn) {
+    passphraseToggleBtn.setAttribute('aria-pressed', 'false');
+    passphraseToggleBtn.setAttribute('aria-label', 'Show passphrase');
+    passphraseToggleBtn.textContent = 'Show';
+  }
+  if (passphraseError) {
+    passphraseError.textContent = '';
+  }
+  if (passphraseSubmitBtn) {
+    passphraseSubmitBtn.disabled = false;
+  }
+  setBackgroundInert(isLetterOpen || isGardenGridOpen || !introDismissed);
+  if (restoreFocus && prev && prev.lastFocus && typeof prev.lastFocus.focus === 'function') {
+    const target = prev.lastFocus;
+    if (
+      document.contains(target) &&
+      !target.closest('[hidden]') &&
+      !target.inert &&
+      target.getAttribute('aria-hidden') !== 'true'
+    ) {
+      try {
+        target.focus({ preventScroll: true });
+      } catch {
+        target.focus();
+      }
+      return;
+    }
+    focusCanvas();
+  }
+}
+
+async function handlePassphraseSubmit(e) {
+  e.preventDefault();
+  if (!passphraseState || unlockBusy || !passphraseInput) {
+    return;
+  }
+  const { mode, onSuccess } = passphraseState;
+  const val = passphraseInput.value;
+  if (!val) {
+    return;
+  }
+  unlockBusy = true;
+  if (passphraseError) {
+    passphraseError.textContent = '';
+  }
+  if (passphraseSubmitBtn) {
+    passphraseSubmitBtn.disabled = true;
+    passphraseSubmitBtn.textContent = 'Checking…';
+  }
+
+  try {
+    if (mode === 'preview') {
+      const ok = await verifyPreviewPassphrase(val);
+      if (!passphraseState) {
+        return;
+      }
+      if (!ok) {
+        if (passphraseError) {
+          passphraseError.textContent = 'That passphrase did not match.';
+        }
+        if (passphraseSubmitBtn) {
+          passphraseSubmitBtn.disabled = false;
+          passphraseSubmitBtn.textContent = 'Preview';
+        }
+        passphraseInput.focus();
+        passphraseInput.select();
+        unlockBusy = false;
+        return;
+      }
+      closePassphraseModal({ restoreFocus: false });
+      await enterPreviewMode();
+      focusCanvas();
+      return;
+    }
+
+    if (!hasEncryption()) {
+      if (passphraseError) {
+        passphraseError.textContent = 'Encryption is not configured.';
+      }
+      if (passphraseSubmitBtn) {
+        passphraseSubmitBtn.disabled = false;
+        passphraseSubmitBtn.textContent = 'Unlock';
+      }
+      unlockBusy = false;
+      return;
+    }
+
+    const key = await deriveVaultKey(
+      val,
+      gardenConfig.encryption.salt,
+      gardenConfig.encryption.iterations
+    );
+    const valid = await verifyVaultKey(gardenConfig.encryption, key);
+    if (!passphraseState) {
+      return;
+    }
+    if (!valid) {
+      if (passphraseError) {
+        passphraseError.textContent = 'That passphrase did not match.';
+      }
+      if (passphraseSubmitBtn) {
+        passphraseSubmitBtn.disabled = false;
+        passphraseSubmitBtn.textContent = 'Unlock';
+      }
+      passphraseInput.focus();
+      passphraseInput.select();
+      unlockBusy = false;
+      return;
+    }
+
+    vaultKey = key;
+    await saveVaultKey(key);
+    await decryptOpenBouquets();
+    applyBouquetCopy();
+    updateWhisperProgress();
+    updateBloomCaption();
+    updateTurnHint();
+    updateGridLockButton();
+
+    const cb = onSuccess;
+    closePassphraseModal({ restoreFocus: !cb });
+    if (typeof cb === 'function') {
+      cb();
+    }
+  } catch (err) {
+    console.warn('Passphrase check failed:', err);
+    if (passphraseState) {
+      if (passphraseError) {
+        passphraseError.textContent = 'Could not check that passphrase. Please try again.';
+      }
+      if (passphraseSubmitBtn) {
+        passphraseSubmitBtn.disabled = false;
+        passphraseSubmitBtn.textContent = mode === 'preview' ? 'Preview' : 'Unlock';
+      }
+      unlockBusy = false;
+    }
+  }
+}
 
 function wait(ms) {
   return new Promise((resolve) => {
@@ -648,6 +1135,8 @@ function setBackgroundInert(inert) {
     whisperButtons,
     backToStartBtn,
     gardenGridBtn,
+    secretPreviewBtn,
+    previewExitBtn,
     prevBouquetBtn,
     nextBouquetBtn,
   ];
@@ -818,6 +1307,7 @@ function startBloomFromIntro() {
   }
 
   setBackgroundInert(false);
+  updatePreviewControls();
   updateWhisperProgress();
   updateBloomCaption();
   updateTurnHint();
@@ -1468,24 +1958,50 @@ function refreshLockState() {
   updateIntroMeta();
   const locked = isActiveLocked();
   if (locked === lastLockedState) {
+    if (vaultKey && garden.some((b) => isBouquetOpen(b) && isBouquetSealed(b))) {
+      const targetId = config.id;
+      decryptOpenBouquets().then((changed) => {
+        if (changed && config.id === targetId) {
+          applyBouquetCopy();
+          updateWhisperProgress();
+          updateBloomCaption();
+          updateTurnHint();
+        }
+      });
+    }
     updateCanvasLabel();
     updateBloomCaption();
     return;
   }
-  hideBloomWhisper();
-  applyBouquetCopy();
-  if (introDismissed && !isLetterOpen && !isAnimating) {
-    bloomStarted = true;
-    bloomTime = 0;
-    explicitBloomReplay = true;
-    butterflyPresence = 0;
-    lastFrameTime = performance.now();
-    startLoop();
+  const applyUnlockedView = () => {
+    hideBloomWhisper();
+    applyBouquetCopy();
+    if (introDismissed && !isLetterOpen && !isAnimating) {
+      bloomStarted = true;
+      bloomTime = 0;
+      explicitBloomReplay = true;
+      butterflyPresence = 0;
+      lastFrameTime = performance.now();
+      startLoop();
+    }
+    updateWhisperProgress();
+    updateBloomCaption();
+    updateTurnHint();
+    renderCurrentFrame();
+  };
+  if (!locked && vaultKey && isBouquetSealed(config)) {
+    const targetId = config.id;
+    decryptOpenBouquets().then(() => {
+      if (config.id === targetId && !isActiveLocked()) {
+        applyUnlockedView();
+      }
+    });
+    return;
   }
-  updateWhisperProgress();
-  updateBloomCaption();
-  updateTurnHint();
-  renderCurrentFrame();
+  if (!locked && vaultKey) {
+    decryptOpenBouquets();
+  }
+  applyUnlockedView();
 }
 
 function scheduleResize() {
@@ -1517,6 +2033,7 @@ function initBouquetStage() {
   elapsedTime = 0;
   lastFrameTime = performance.now();
 
+  updatePreviewControls();
   updateBloomCaption();
   updateWhisperProgress();
   updateTurnHint();
@@ -1646,8 +2163,34 @@ function updateWhisperButtons() {
   if (!whisperButtons) {
     return;
   }
+  const hasFlower = Boolean(FLOWER_NAMES[bouquetFlower(config)]);
+  if (!isActiveLocked() && hasFlower && isBouquetSealed(config)) {
+    const sealedKey = `${config.id}:sealed`;
+    if (!hasEncryption()) {
+      whisperButtons.hidden = true;
+      whisperButtons.replaceChildren();
+      whisperButtons.dataset.bouquet = '';
+      return;
+    }
+    whisperButtons.hidden = false;
+    if (whisperButtons.dataset.bouquet === sealedKey) {
+      return;
+    }
+    whisperButtons.dataset.bouquet = sealedKey;
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'whisper-btn';
+    btn.textContent = 'Unlock hidden messages';
+    btn.addEventListener('click', () => {
+      if (!isLetterOpen && !isAnimating && introDismissed && isBouquetSealed(config)) {
+        openPassphraseModal('vault', () => updateWhisperButtons());
+      }
+    });
+    whisperButtons.replaceChildren(btn);
+    return;
+  }
   const whispers = Array.isArray(config.bloomWhispers) ? config.bloomWhispers : [];
-  const usable = !isActiveLocked() && FLOWER_NAMES[bouquetFlower(config)] && whispers.some(Boolean);
+  const usable = !isActiveLocked() && hasFlower && whispers.some(Boolean);
   whisperButtons.hidden = !usable;
   if (!usable) {
     whisperButtons.replaceChildren();
@@ -1787,6 +2330,19 @@ function triggerEnvelopeRipple() {
 
 async function openLetter(triggerType) {
   if (isAnimating || isLetterOpen || !letterBackdrop || !letterModal || isActiveLocked()) {
+    return;
+  }
+  if (isBouquetSealed(config)) {
+    if (!introDismissed) {
+      startBloomFromIntro();
+    }
+    if (hasEncryption()) {
+      openPassphraseModal('vault', () => {
+        if (!isBouquetSealed(config)) {
+          openLetter(triggerType);
+        }
+      });
+    }
     return;
   }
   if (!introDismissed) {
@@ -1946,7 +2502,13 @@ async function closeLetter() {
 // ---------------------------------------------------------------------------
 function replyConfig() {
   const reply = gardenConfig.reply;
-  const endpoint = reply && typeof reply.endpoint === 'string' ? reply.endpoint.trim() : '';
+  if (!reply || typeof reply !== 'object') {
+    return null;
+  }
+  const hasSealed = typeof reply.sealed === 'string' && reply.sealed.length > 0;
+  const endpoint = hasSealed
+    ? (typeof decryptedReplyEndpoint === 'string' ? decryptedReplyEndpoint.trim() : '')
+    : (typeof reply.endpoint === 'string' ? reply.endpoint.trim() : '');
   return /^https:\/\//i.test(endpoint) ? { ...reply, endpoint } : null;
 }
 
@@ -2099,11 +2661,43 @@ function applyMusic() {
   musicDock.classList.add('is-collapsed');
   musicToggleBtn.setAttribute('aria-expanded', 'false');
 
+  // a locked bouquet keeps its song a surprise too
+  if (isActiveLocked()) {
+    currentEmbed = null;
+    musicDock.hidden = true;
+    if (musicOpenLink) {
+      musicOpenLink.hidden = true;
+      musicOpenLink.removeAttribute('href');
+    }
+    return;
+  }
+
+  if (isBouquetSealed(config)) {
+    if (config.hasSong && hasEncryption()) {
+      currentEmbed = { sealed: true };
+      musicDock.hidden = false;
+      if (musicOpenLink) {
+        musicOpenLink.hidden = true;
+        musicOpenLink.removeAttribute('href');
+      }
+      if (musicTrackLabel) {
+        musicTrackLabel.textContent = 'Our Song';
+      }
+      return;
+    }
+    currentEmbed = null;
+    musicDock.hidden = true;
+    if (musicOpenLink) {
+      musicOpenLink.hidden = true;
+      musicOpenLink.removeAttribute('href');
+    }
+    return;
+  }
+
   const music = config.music || {};
   const embedInfo = parseMusicEmbed(music.url);
 
-  // a locked bouquet keeps its song a surprise too
-  if (music.enabled === false || !embedInfo || isActiveLocked()) {
+  if (music.enabled === false || !embedInfo) {
     currentEmbed = null;
     musicDock.hidden = true;
     if (musicOpenLink) {
@@ -2144,6 +2738,16 @@ function initMusicPlayer() {
 
   musicToggleBtn.addEventListener('click', () => {
     if (!currentEmbed) {
+      return;
+    }
+    if (currentEmbed.sealed) {
+      if (hasEncryption()) {
+        openPassphraseModal('vault', () => {
+          if (currentEmbed && !currentEmbed.sealed) {
+            musicToggleBtn.click();
+          }
+        });
+      }
       return;
     }
     const { music, embedInfo } = currentEmbed;
@@ -2225,6 +2829,7 @@ function applyBouquetCopy() {
   updateGardenNav();
   applyMusic();
   updateReplyButton();
+  updatePreviewControls();
 }
 
 // what a screen reader hears for the bouquet on the canvas
@@ -2280,6 +2885,17 @@ function setActiveBouquet(index) {
   updateWhisperProgress();
   updateBloomCaption();
   updateTurnHint();
+  if (vaultKey && isBouquetOpen(config) && isBouquetSealed(config)) {
+    const targetId = config.id;
+    decryptBouquet(config).then((ok) => {
+      if (ok && config.id === targetId) {
+        applyBouquetCopy();
+        updateWhisperProgress();
+        updateBloomCaption();
+        updateTurnHint();
+      }
+    });
+  }
 }
 
 // facing front at the default size, with no spin or pinch in progress
@@ -2376,6 +2992,7 @@ function returnToStart() {
   introOverlay.classList.remove('is-dismissed');
   setBackgroundInert(true);
 
+  updatePreviewControls();
   updateWhisperProgress();
   updateBloomCaption();
   updateTurnHint();
@@ -2465,6 +3082,7 @@ function updateGardenTileText() {
     );
   });
   updateCalendarLink();
+  updateGridLockButton();
 }
 
 // under the tiles: more is growing, and the dates for her calendar
@@ -2493,7 +3111,18 @@ function buildGridFoot() {
     calendarUrl = URL.createObjectURL(new Blob([ics], { type: 'text/calendar;charset=utf-8' }));
     link.href = calendarUrl;
   });
-  foot.append(note, link);
+  const lockBtn = document.createElement('button');
+  lockBtn.id = 'garden-lock-btn';
+  lockBtn.type = 'button';
+  lockBtn.className = 'garden-lock-btn';
+  lockBtn.textContent = 'Lock letters on this device';
+  lockBtn.hidden = !(hasEncryption() && Boolean(vaultKey) && !isPreviewMode);
+  lockBtn.addEventListener('click', () => {
+    clearSavedVaultKey();
+    closeGardenGrid({ restoreFocus: false });
+    window.location.reload();
+  });
+  foot.append(note, link, lockBtn);
   return foot;
 }
 
@@ -2732,9 +3361,40 @@ function handleCanvasTap(clientX, clientY) {
   } else if (id >= ID.LILY_BASE && id < ID.LILY_BASE + LILY_TOTAL) {
     // back lilies reuse a front whisper so the easter egg still counts five
     const whisperIndex = model.getLilyWhisperIndex(id - ID.LILY_BASE);
+    if (isBouquetSealed(config)) {
+      if (hasEncryption()) {
+        openPassphraseModal('vault', () => {
+          if (isBouquetSealed(config)) {
+            return;
+          }
+          if (renderer) {
+            renderer.ripple(cell.x, cell.y);
+          }
+          revealWhisper(whisperIndex);
+        });
+      }
+      return;
+    }
     renderer.ripple(cell.x, cell.y);
     revealWhisper(whisperIndex);
   } else if (id === ID.BUD) {
+    if (isBouquetSealed(config)) {
+      if (hasEncryption()) {
+        openPassphraseModal('vault', () => {
+          if (isBouquetSealed(config)) {
+            return;
+          }
+          if (renderer) {
+            renderer.ripple(cell.x, cell.y);
+          }
+          showWhisperText(
+            config.budWhisper || 'Still blooming, like everything ahead of us.',
+            { duration: WHISPER_DURATION_MS, celebration: false }
+          );
+        });
+      }
+      return;
+    }
     renderer.ripple(cell.x, cell.y);
     showWhisperText(
       config.budWhisper || 'Still blooming, like everything ahead of us.',
@@ -3060,6 +3720,56 @@ function bindEvents() {
     });
   }
 
+  if (secretPreviewBtn) {
+    secretPreviewBtn.addEventListener('click', () => {
+      if (!introDismissed || isOgMode || isPreviewMode || isLetterOpen || isGardenGridOpen || passphraseState) {
+        return;
+      }
+      const now = performance.now();
+      secretTapTimes = secretTapTimes.filter((t) => now - t <= SECRET_TAP_WINDOW_MS);
+      secretTapTimes.push(now);
+      if (secretTapTimes.length >= SECRET_TAP_COUNT) {
+        secretTapTimes = [];
+        openPassphraseModal('preview');
+      }
+    });
+  }
+
+  if (previewExitBtn) {
+    previewExitBtn.addEventListener('click', () => {
+      exitPreviewMode();
+    });
+  }
+
+  if (passphraseToggleBtn && passphraseInput) {
+    passphraseToggleBtn.addEventListener('click', () => {
+      const show = passphraseInput.type === 'password';
+      passphraseInput.type = show ? 'text' : 'password';
+      passphraseToggleBtn.setAttribute('aria-pressed', show ? 'true' : 'false');
+      passphraseToggleBtn.setAttribute('aria-label', show ? 'Hide passphrase' : 'Show passphrase');
+      passphraseToggleBtn.textContent = show ? 'Hide' : 'Show';
+      passphraseInput.focus();
+    });
+  }
+
+  if (passphraseCancelBtn) {
+    passphraseCancelBtn.addEventListener('click', () => {
+      closePassphraseModal();
+    });
+  }
+
+  if (passphraseBackdrop) {
+    passphraseBackdrop.addEventListener('click', (e) => {
+      if (e.target === passphraseBackdrop) {
+        closePassphraseModal();
+      }
+    });
+  }
+
+  if (passphraseForm) {
+    passphraseForm.addEventListener('submit', handlePassphraseSubmit);
+  }
+
   if (prevBouquetBtn) {
     prevBouquetBtn.addEventListener('click', () => {
       switchBouquet(-1);
@@ -3171,6 +3881,15 @@ function bindEvents() {
   }
 
   document.addEventListener('keydown', (e) => {
+    if (passphraseBackdrop && !passphraseBackdrop.hidden && passphraseModal) {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        closePassphraseModal();
+      } else if (e.key === 'Tab') {
+        trapFocus(passphraseModal, e);
+      }
+      return;
+    }
     if (isGardenGridOpen && gardenGrid) {
       if (e.key === 'Escape') {
         e.preventDefault();
@@ -3281,11 +4000,13 @@ celebrationTriggered = discoveredLilies.size >= LILY_COUNT;
 
 initCopy();
 initIntroOverlay();
+updatePreviewControls();
 initBouquetStage();
 initMusicPlayer();
 applyBouquetCopy();
 bindEvents();
 scheduleClockCheck();
+restoreSavedVaultKey();
 
 // test handle, only in dev or with ?debug=1
 if (isDebugMode) {
@@ -3299,6 +4020,8 @@ if (isDebugMode) {
       resting: isResting,
       bouquet: config.id,
       locked: isActiveLocked(),
+      preview: isPreviewMode,
+      vaultUnlocked: Boolean(vaultKey),
       flower: bouquetFlower(config),
       gardenOpen: isGardenGridOpen,
       t: bloomTime,

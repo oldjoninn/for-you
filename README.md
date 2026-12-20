@@ -23,7 +23,9 @@ All text and content live in [`config.js`](./config.js). The code reads it at ru
 | [`src/bouquetModel.js`](./src/bouquetModel.js) | 3D bouquet model and software rasterizer |
 | [`src/asciiRenderer.js`](./src/asciiRenderer.js) | Turns the model's color grid into ASCII characters on screen |
 | [`src/gardenTiles.js`](./src/gardenTiles.js) | Small ASCII renders for the grid tiles |
+| [`src/vault.js`](./src/vault.js) | Client-side Web Crypto helpers (AES-256-GCM, PBKDF2-SHA256) and preview passphrase hash verifier |
 | [`vite.config.js`](./vite.config.js) | Build config and the plugin that checks and copies `config.js` and fills the page meta tags |
+| [`scripts/vault-cli.mjs`](./scripts/vault-cli.mjs) | Local CLI for initializing encryption headers and sealing or restoring `config.js` content |
 | [`scripts/deploy-gh-pages.mjs`](./scripts/deploy-gh-pages.mjs) | Manual deploy to a `gh-pages` branch |
 | [`.github/workflows/deploy.yml`](./.github/workflows/deploy.yml) | Automatic deploy on every push to `main` |
 | `public/` | Static files copied as-is, such as the link preview image and letter photos |
@@ -84,9 +86,25 @@ With `monthsaries: { since: "YYYY-MM-DD", count: N }`, [`src/garden.js`](./src/g
 
 ### Build checks
 
-The build runs `config.js` in a sandbox and stops with a message if it has a syntax error, a date that doesn't exist, an unknown `flower` or `palette`, or two bouquets with one `id`. Bouquets that are open, or open within 14 days, and still contain "goes here" placeholder text or an empty letter only print a warning.
+The build runs `config.js` in a sandbox and stops with a message if it has a syntax error, a date that doesn't exist, an unknown `flower` or `palette`, or two bouquets with one `id`. When `encryption` is not yet configured, the build prints a warning; once `encryption` is present, the build validates the header and sealed tokens and stops if any plaintext `reply.endpoint`, `letter`, `bloomWhispers`, `budWhisper`, `allWhispersFound`, or non-empty `music` remains in `config.js`. Unsealed bouquets that are open, or open within 14 days, and still contain "goes here" placeholder text or an empty letter only print a warning.
 
 The build copies `pageTitle`, `recipient` and `headerSubtitle` into the `<title>` and Open Graph tags. The preview image is `public/og-image.png` (1200×630); `?og=1` shows the still frame used to capture it.
+
+### Encryption and authoring
+
+[`src/vault.js`](./src/vault.js) provides client-side encryption using the Web Crypto API (`PBKDF2-SHA256` key derivation and `AES-256-GCM` authenticated encryption):
+
+- `encryption` holds `{ v: 1, kdf: "PBKDF2-SHA256", iterations, salt, check }`, where `check` seals a sentinel payload verified against the derived key.
+- Each encrypted bouquet replaces its plaintext content fields with a `sealed` token (`v1.<iv>.<ciphertext>`, authenticated with the bouquet `id`) encrypting `{ letter, bloomWhispers, budWhisper, allWhispersFound, music }`, plus a boolean `hasSong` flag so the player dock can prompt without exposing track details.
+- `reply.sealed` encrypts the reply endpoint URL string (authenticated with `"__reply__"`).
+
+[`scripts/vault-cli.mjs`](./scripts/vault-cli.mjs) manages encryption locally using a gitignored `letters.private.js` file:
+
+| Command | Action |
+|---|---|
+| `npm run vault:init` | Creates an `encryption` header in `config.js` and writes the initial plaintext template to `letters.private.js` |
+| `npm run encrypt` | Encrypts `letters.private.js` into `config.js` (supports `--rotate-salt` to generate a new salt and re-seal all entries) |
+| `npm run decrypt` | Decrypts `config.js` back into `letters.private.js` for editing |
 
 ## Running locally
 
@@ -116,7 +134,7 @@ The preview runs at http://localhost:4173/for-you/.
 
 | Option | Effect |
 |---|---|
-| `?preview=1` | Opens every bouquet regardless of its date, without saving progress |
+| `?preview=1` | On local dev servers and loopback hosts (`localhost`, `127.0.0.1`, `[::1]`), opens every bouquet regardless of its date without saving progress. On deployed hosts, preview mode is instead unlocked from a hidden corner trigger using a passphrase hash check (`sessionStorage`, per tab, without saving progress) |
 | `?bouquet=<id>` | Starts on that bouquet |
 | `?autoplay=1` | Skips the start page |
 | `?renderer=2d` | Forces the Canvas2D renderer |
@@ -127,7 +145,12 @@ Options combine with `&`. `window.__BOUQUET__` exposes `getState()`, `refreshClo
 
 ## Saved progress
 
-Besides the swipe-hint flag, one `localStorage` key, `for-you-garden-v1`, holds the found whispers per bouquet, the bouquets already seen, and the hearts sent. Losing it only resets progress. On a first visit every bouquet already open counts as seen, so the "new" mark on grid tiles and arrows only appears for a bouquet that opened since the last visit. "Bloom again" replays the animation and keeps found whispers.
+Besides the swipe-hint flag, `localStorage` stores:
+
+- `for-you-garden-v1`: found messages per bouquet, entries already seen, and replies sent. Losing it only resets progress. On a first visit every entry already open counts as seen, so the "new" mark on grid tiles and arrows only appears for entries that opened since the last visit. "Bloom again" replays the animation and keeps found messages.
+- `for-you-vault-key-v1`: when encryption is enabled and unlocked outside preview mode, the exported vault key and matching salt are saved here so subsequent visits open without re-entering the passphrase. A "Lock letters on this device" control in the grid footer clears this key and reloads.
+
+`sessionStorage` stores `for-you-preview-unlocked` while preview mode is active in the current tab. Preview mode never writes progress or the vault key to `localStorage`.
 
 ## Calendar and printing
 
@@ -137,7 +160,7 @@ Besides the swipe-hint flag, one `localStorage` key, `for-you-garden-v1`, holds 
 
 ## Privacy
 
-The page has `noindex, nofollow`. The repository and the built `config.js` are public, so anyone with the link can read every letter in the source, locked or not. Date locks keep the surprise in the page; they are not encryption.
+The page has `noindex, nofollow`. Date locks alone only keep entries closed in the UI and do not protect content in the source or bundle. When encryption is enabled, client-side `AES-256-GCM` protects encrypted letter text, messages, music metadata, and reply endpoints in future commits and in the deployed `config.js`. Static hosting still serves the ciphertext and structural metadata (`id`, dates, labels, model names, palette names, and `hasSong`). Any plaintext committed in earlier public git history remains accessible unless the repository history is rewritten.
 
 ## Deploying
 

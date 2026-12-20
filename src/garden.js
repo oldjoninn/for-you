@@ -2,15 +2,22 @@
 // checks the build runs before it publishes. No DOM here, so vite.config.js can
 // import it in Node and the page can import it in the browser.
 import { FLOWERS, PALETTES } from './bouquetModel.js';
+import { isSealedToken } from './vault.js';
 
 export const FLOWER_SET = new Set(FLOWERS);
 export const PALETTE_SET = new Set(Object.keys(PALETTES));
 
-// birth flowers that have a model; the other months get an empty wrap unless
-// their bouquet names a flower (March's daffodil is a narcissus)
+// birth flowers that have a model; month 9 and anniversaries get an empty wrap
+// unless their bouquet names a flower (March's daffodil is a narcissus)
 export const BIRTH_FLOWERS = {
   1: 'carnation',
+  2: 'violet',
   3: 'narcissus',
+  4: 'daisy',
+  5: 'lily-of-the-valley',
+  6: 'rose',
+  7: 'larkspur',
+  8: 'poppy',
   10: 'cosmos',
   11: 'chrysanthemum',
   12: 'narcissus',
@@ -83,17 +90,26 @@ function generateMonthsaries(rule, shared) {
   for (let n = 1; n <= Math.min(count, 120); n += 1) {
     const day = addMonths(since, n);
     const month = day.getMonth() + 1;
-    const flower = BIRTH_FLOWERS[month] || 'none';
+    const isAnniversary = n % 12 === 0;
+    const year = n / 12;
+    const occasion = isAnniversary ? `${ordinal(year)} Anniversary` : `${ordinal(n)} Monthsary`;
+    const heading = isAnniversary
+      ? (recipient ? `Happy ${ordinal(year)} anniversary, ${recipient}` : `Happy ${ordinal(year)} anniversary`)
+      : (recipient ? `Happy ${ordinal(n)} monthsary, ${recipient}` : `Happy ${ordinal(n)} monthsary`);
+    const flower = isAnniversary ? 'none' : (BIRTH_FLOWERS[month] || 'none');
+    const placeholder = isAnniversary
+      ? `Your ${ordinal(year)} anniversary letter goes here.`
+      : `Your ${ordinal(n)} monthsary letter goes here.`;
     entries.push({
       id: `monthsary-${n}`,
-      occasion: `${ordinal(n)} Monthsary`,
-      heading: recipient ? `Happy ${ordinal(n)} monthsary, ${recipient}` : `Happy ${ordinal(n)} monthsary`,
+      occasion,
+      heading,
       opensOn: formatIso(day),
       flower,
       letter: {
         date: `${MONTH_NAMES[day.getMonth()]} ${day.getDate()}, ${day.getFullYear()}`,
         greeting: 'Dearest,',
-        pages: [[`Your ${ordinal(n)} monthsary letter goes here.`]],
+        pages: [[placeholder]],
         closing: 'With all my heart,',
         signature: shared.sender || '',
       },
@@ -178,6 +194,21 @@ function hasLetterText(letter) {
   });
 }
 
+function hasNonEmptyMusic(music) {
+  if (music === undefined || music === null) {
+    return false;
+  }
+  if (typeof music !== 'object') {
+    return Boolean(music);
+  }
+  if (music.enabled) {
+    return true;
+  }
+  return ['url', 'title', 'artist'].some(
+    (key) => typeof music[key] === 'string' && music[key].trim() !== ''
+  );
+}
+
 // Checks config.js before a build. Errors stop the build; warnings only print,
 // since letters still being written shouldn't block a deploy.
 export function validateConfig(raw, { now = Date.now(), soonDays = 14 } = {}) {
@@ -185,6 +216,34 @@ export function validateConfig(raw, { now = Date.now(), soonDays = 14 } = {}) {
   const warnings = [];
   if (!raw || typeof raw !== 'object') {
     return { errors: ['window.BOUQUET_CONFIG is missing'], warnings };
+  }
+
+  const hasEncryption = raw.encryption !== undefined;
+  if (!hasEncryption) {
+    warnings.push(
+      'encryption is not configured yet; run "npm run vault:init" locally to encrypt letters before publishing'
+    );
+  } else {
+    const enc = raw.encryption;
+    if (!enc || typeof enc !== 'object' || Array.isArray(enc)) {
+      errors.push('encryption must be an object containing v, kdf, iterations, salt, and check');
+    } else {
+      if (enc.v !== 1) {
+        errors.push(`encryption.v must be 1, not "${enc.v}"`);
+      }
+      if (enc.kdf !== 'PBKDF2-SHA256') {
+        errors.push(`encryption.kdf must be "PBKDF2-SHA256", not "${enc.kdf}"`);
+      }
+      if (!Number.isInteger(enc.iterations) || enc.iterations < 100000) {
+        errors.push(`encryption.iterations must be an integer >= 100000, not "${enc.iterations}"`);
+      }
+      if (typeof enc.salt !== 'string' || !enc.salt.trim()) {
+        errors.push('encryption.salt must be a non-empty string');
+      }
+      if (!isSealedToken(enc.check)) {
+        errors.push('encryption.check is not a valid sealed token');
+      }
+    }
   }
 
   if (raw.monthsaries !== undefined) {
@@ -224,12 +283,37 @@ export function validateConfig(raw, { now = Date.now(), soonDays = 14 } = {}) {
     if (entry.palette !== undefined && !PALETTE_SET.has(entry.palette)) {
       errors.push(`${where}: palette "${entry.palette}" is not one of ${[...PALETTE_SET].join(', ')}`);
     }
+    if (entry.sealed !== undefined && !isSealedToken(entry.sealed)) {
+      errors.push(`${where}: sealed is not a valid sealed token`);
+    }
+    if (hasEncryption) {
+      for (const field of ['letter', 'bloomWhispers', 'budWhisper', 'allWhispersFound']) {
+        if (entry[field] !== undefined) {
+          errors.push(
+            `${where}: plaintext "${field}" is not allowed when encryption is active (move it to letters.private.js and run "npm run encrypt")`
+          );
+        }
+      }
+      if (hasNonEmptyMusic(entry.music)) {
+        errors.push(
+          `${where}: plaintext "music" is not allowed when encryption is active (move it to letters.private.js and run "npm run encrypt")`
+        );
+      }
+    }
   });
 
   if (raw.reply !== undefined && raw.reply !== null) {
     const endpoint = raw.reply && raw.reply.endpoint;
     if (endpoint && !/^https:\/\//i.test(String(endpoint))) {
       errors.push('reply.endpoint should start with https://');
+    }
+    if (raw.reply.sealed !== undefined && !isSealedToken(raw.reply.sealed)) {
+      errors.push('reply.sealed is not a valid sealed token');
+    }
+    if (hasEncryption && typeof endpoint === 'string' && endpoint.trim() !== '') {
+      errors.push(
+        'reply.endpoint must not be plaintext when encryption is active (move it to letters.private.js and run "npm run encrypt")'
+      );
     }
   }
 
@@ -240,6 +324,9 @@ export function validateConfig(raw, { now = Date.now(), soonDays = 14 } = {}) {
   // what she would see soon: letters still holding the template text
   const soon = now + soonDays * DAY_MS;
   buildGarden(raw).forEach((bouquet) => {
+    if (isSealedToken(bouquet.sealed)) {
+      return;
+    }
     const opens = parseDate(bouquet.opensOn);
     const opensMs = opens ? opens.getTime() : -Infinity;
     if (opensMs > soon) {

@@ -73,6 +73,9 @@
     </svg>
   </button>
 
+  <button id="secret-preview-btn" type="button" class="secret-preview-btn" aria-hidden="true" tabindex="-1" hidden>✦</button>
+  <button id="preview-exit-btn" type="button" class="preview-exit-btn" hidden>Preview · Exit</button>
+
   <button id="prev-bouquet-btn" type="button" class="garden-nav-btn garden-nav-prev" hidden>
     <span class="garden-nav-chevron" aria-hidden="true">‹</span>
     <span class="garden-nav-label"></span>
@@ -158,6 +161,25 @@
         <button id="letter-print-btn" type="button" class="letter-action-btn">Keep a copy</button>
       </div>
     </article>
+  </div>
+
+  <div id="passphrase-backdrop" class="passphrase-backdrop" hidden>
+    <section id="passphrase-modal" class="passphrase-modal" role="dialog" aria-modal="true" aria-labelledby="passphrase-title">
+      <p id="passphrase-eyebrow" class="passphrase-eyebrow"></p>
+      <h2 id="passphrase-title" class="passphrase-title"></h2>
+      <p id="passphrase-note" class="passphrase-note"></p>
+      <form id="passphrase-form" class="passphrase-form" autocomplete="off">
+        <div class="passphrase-field">
+          <input id="passphrase-input" class="passphrase-input" type="password" autocomplete="off" spellcheck="false" autocapitalize="off" aria-describedby="passphrase-error" required>
+          <button id="passphrase-toggle-btn" type="button" class="passphrase-toggle-btn" aria-label="Show passphrase" aria-pressed="false">Show</button>
+        </div>
+        <p id="passphrase-error" class="passphrase-error" role="alert" aria-live="polite"></p>
+        <div class="passphrase-actions">
+          <button id="passphrase-cancel-btn" type="button" class="text-btn"><span>Cancel</span></button>
+          <button id="passphrase-submit-btn" type="submit" class="primary-btn">Unlock</button>
+        </div>
+      </form>
+    </section>
   </div>
 
   <script src="./config.js"></script>
