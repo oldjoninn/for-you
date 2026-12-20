@@ -1,14 +1,14 @@
 # For You
 
-A small website I'm making for my girlfriend. It's a bouquet of pink Stargazer lilies drawn entirely in colored ASCII characters. It blooms on screen, floats in a dark purple night sky, and has a letter from me tucked into the wrapping.
+A small website I'm making for my girlfriend: a little garden of bouquets drawn entirely in colored ASCII characters, one for each occasion. Each one blooms on screen, floats in a dark purple night sky, and has a letter from me tucked into the wrapping. The main one is pink Stargazer lilies for her birthday.
 
 **Live site:** https://oldjoninn.github.io/for-you/
 
-Everything personal (her name, the letter, the hidden messages and the song) lives in [`config.js`](./config.js), so changing the words never means touching the code.
+Everything personal (her name, the letters, the hidden messages and the songs) lives in [`config.js`](./config.js), so changing the words never means touching the code.
 
 ## What she sees
 
-The page opens on a "Tap to bloom" button. Tapping it starts an 8-second animation: stems and leaves grow, a purple paper cone wraps around them, buds swell, and seven lilies open one after another. Baby's breath, pink waxflower and purple statice fill the gaps. A cream envelope with a wax heart seal appears at the ribbon.
+The page opens on a start page for the whole garden with a "Tap to bloom" button. Tapping it takes her to the most recent bouquet whose date has arrived and starts an 8-second animation: stems and leaves grow, a purple paper cone wraps around them, buds swell, and seven lilies open one after another. Baby's breath, pink waxflower and purple statice fill the gaps. A cream envelope with a wax heart seal appears at the ribbon.
 
 Once the bouquet has bloomed, she can:
 
@@ -19,19 +19,36 @@ Once the bouquet has bloomed, she can:
 - **Open the letter.** Tapping the envelope or **Open the letter** turns the bouquet to face her, opens the envelope and shows the letter on a sheet of pink paper. Long letters are split into pages; she can move between them with **Previous page** and **Next page**, a sideways swipe on a phone, or the arrow keys. Tapping the page shows all of its text at once instead of line by line. **Esc** or **Close** puts the letter away.
 - **Play our song.** The music button opens a Spotify or YouTube player.
 - **Watch it again.** **Bloom again** replays the whole animation.
+- **Visit the other bouquets.** The arrows on the left and right edges step through the garden in date order, labelled with the neighbouring occasion: Christmas, her birthday, Valentine's Day. They stop at each end. The current bouquet fades out and the next one blooms. Swiping still turns the bouquet; only the arrows change bouquets. Lily messages she has found are remembered per bouquet until she closes the page.
+- **Go back to the start.** **Back to start** in the top-left corner returns to the "Tap to bloom" page and stops the song.
 
-If her device asks for reduced motion, the intro still shows, but tapping "Tap to bloom" goes straight to the finished bouquet instead of the animation. She can still turn it by dragging. If WebGL isn't available, it falls back to a plain Canvas2D renderer.
+Each bouquet stays locked until its date, by her phone's own clock. A locked bouquet grows only as far as its closed buds and shows "Opens January 4" (or its date) at the bottom; its letter and song stay hidden. From that day on it's open for good.
+
+"Tap to bloom", "Bloom again" and the arrows always play the bloom animation, because she asked for it by tapping, even if her device prefers reduced motion. Under reduced motion the rest of the page stays still: no drifting, auto-turning or flick spin, though she can still turn the bouquet by dragging. If WebGL isn't available, it falls back to a plain Canvas2D renderer.
 
 ## Editing `config.js`
 
-Open [`config.js`](./config.js), change the text inside `window.BOUQUET_CONFIG` and commit. The main fields:
+Open [`config.js`](./config.js), change the text inside `window.BOUQUET_CONFIG` and commit.
+
+The fields at the top are shared by the whole garden:
 
 | Field | What it controls |
 |---|---|
-| `pageTitle`, `headerEyebrow`, `headerSubtitle` | Browser tab title, and the lines above and below the heading on the intro screen |
-| `recipient` | The name in the "For …" heading, on the intro screen and above the bouquet |
-| `sender`, `occasion` | Shown at the top of the letter |
-| `letter.date` | Optional date next to the occasion, such as `"December 18, 2026"` |
+| `pageTitle`, `headerEyebrow`, `headerSubtitle` | Browser tab title, and the lines above and below the heading on the start page |
+| `recipient` | The name in the "For …" heading on the start page, and the heading above a bouquet that sets no `heading` of its own |
+| `sender` | The letter signature when a letter sets none |
+| `bouquets` | The list of bouquets, in the order the arrows step through them |
+
+Each entry in `bouquets` has:
+
+| Field | What it controls |
+|---|---|
+| `id` | A short name used only in the code and in `?bouquet=` |
+| `occasion` | Shown on the arrows and at the top of its letter |
+| `heading` | Shown above the bouquet, such as `"Happy birthday, My Love"` |
+| `opensOn` | The date it opens, as `"YYYY-MM-DD"`. Leave it out to keep the bouquet always open |
+| `flower` | Which flower to draw. Only `"lily"` exists so far; `"poinsettia"` and `"peony"` draw lilies until those are built |
+| `letter.date` | Optional date next to the occasion, such as `"January 4, 2027"` |
 | `letter.greeting`, `letter.closing`, `letter.signature`, `letter.postscript` | The opening line, sign-off and P.S. |
 | `letter.pages` | The letter itself (see below) |
 | `letter.photo` | Optional photo and caption in the letter. Put the image file in `public/` and set `src` to something like `"./photo.jpg"` |
@@ -39,6 +56,8 @@ Open [`config.js`](./config.js), change the text inside `window.BOUQUET_CONFIG` 
 | `budWhisper` | The message for the closed buds |
 | `allWhispersFound` | The message after all five lilies are found |
 | `music` | `enabled`, the `label`, `title` and `artist` shown on the button, and a Spotify or YouTube `url` |
+
+The Christmas and Valentine's Day entries hold placeholder text ("Your Christmas letter goes here.") and no song until you fill them in.
 
 ### Writing a long letter
 
@@ -86,7 +105,7 @@ npm run preview
 
 The preview runs at http://localhost:4173/for-you/.
 
-A few URL options help with testing: `?autoplay=1` skips the intro, `?renderer=2d` forces the Canvas2D fallback, and `?og=1` shows the still frame used for the link preview image.
+A few URL options help with testing: `?preview=1` opens every bouquet regardless of its date, `?bouquet=birthday` (or any `id`) starts on that bouquet, `?autoplay=1` skips the intro, `?renderer=2d` forces the Canvas2D fallback, and `?og=1` shows the still frame used for the link preview image. Options combine with `&`, for example `?preview=1&bouquet=christmas`. Anyone who knows `?preview=1` can see a bouquet early; nothing on the page points to it.
 
 ## Deploying
 
@@ -105,12 +124,12 @@ The bouquet is the only loud thing on the page; everything around it stays quiet
 - **Colors** come from the bouquet: night sky `#0d0618`, lily pink `#ff78bd` (only for the main button), and for the letter, pink paper `#f8e7ee` with plum ink `#3b1434`. Gold `#ffd27d` is kept for the moment all five messages are found.
 - **Type** is Cormorant Garamond for all text and JetBrains Mono only for the ASCII art. Sizes step by 1.25 (the `--step-*` variables).
 - **Buttons**: one filled pink button per screen ("Tap to bloom", "Open the letter"); everything else is underlined text. Every button is at least 44px tall for thumbs.
-- **One message at a time** sits above the buttons: the bloom caption, the swipe hint, a lily message or the found dots.
+- **One message at a time** sits above the buttons: the bloom caption, the swipe hint, a lily message or the found dots. On a locked bouquet the opening date takes the place of the buttons.
 
 ## How it's built
 
 - [`src/bouquetModel.js`](./src/bouquetModel.js) builds the bouquet in 3D (stems, leaves, paper cone, ribbon, lilies, filler flowers, butterflies and envelope) and draws it into a small grid of colors. `BLOOM_DURATION` at the top sets the animation length.
 - [`src/asciiRenderer.js`](./src/asciiRenderer.js) turns each grid cell into a colored character with a WebGL shader, and also draws the stars, stardust and tap ripples. `ASCII_CONFIG` and `DENSITY_RAMP` at the top control grid size and which characters are used.
-- [`src/main.js`](./src/main.js) handles the intro, turning, zooming, taps, the letter and the music player. To save battery it stops the animation loop while the tab is hidden, and under reduced motion it only draws a frame when something changes.
+- [`src/main.js`](./src/main.js) handles the start page, the garden (which bouquet is showing and which are locked), turning, zooming, taps, the letter and the music player. To save battery it stops the animation loop while the tab is hidden, and under reduced motion it only draws a frame when something changes.
 - [`vite.config.js`](./vite.config.js) copies `config.js` into the build unchanged, so it can still be edited after deploying, and fills in the page title and link preview tags from it.
 - [`scripts/deploy-gh-pages.mjs`](./scripts/deploy-gh-pages.mjs) is the `npm run deploy` script.

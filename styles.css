@@ -74,6 +74,11 @@ button {
   color: inherit;
 }
 
+/* buttons set their own display, so `hidden` needs to win over it */
+[hidden] {
+  display: none !important;
+}
+
 /* ==========================================================================
    Buttons
    ========================================================================== */
@@ -237,7 +242,9 @@ body:has(.intro-overlay:not(.is-dismissed)) .music-dock,
 body:has(.intro-overlay:not(.is-dismissed)) .bloom-caption,
 body:has(.intro-overlay:not(.is-dismissed)) .bloom-whisper,
 body:has(.intro-overlay:not(.is-dismissed)) .whisper-progress,
-body:has(.intro-overlay:not(.is-dismissed)) .turn-hint {
+body:has(.intro-overlay:not(.is-dismissed)) .turn-hint,
+body:has(.intro-overlay:not(.is-dismissed)) .back-to-start,
+body:has(.intro-overlay:not(.is-dismissed)) .garden-nav-btn {
   opacity: 0 !important;
   visibility: hidden !important;
   pointer-events: none !important;
@@ -245,7 +252,9 @@ body:has(.intro-overlay:not(.is-dismissed)) .turn-hint {
 
 .hero-header,
 .bottom-bar,
-.music-dock {
+.music-dock,
+.back-to-start,
+.garden-nav-btn {
   transition: opacity 0.6s ease, visibility 0.6s ease;
 }
 
@@ -256,7 +265,9 @@ body.is-og-capture .music-dock,
 body.is-og-capture .bloom-caption,
 body.is-og-capture .turn-hint,
 body.is-og-capture .bloom-whisper,
-body.is-og-capture .whisper-progress {
+body.is-og-capture .whisper-progress,
+body.is-og-capture .back-to-start,
+body.is-og-capture .garden-nav-btn {
   display: none !important;
 }
 
@@ -329,6 +340,15 @@ body.is-og-capture .hero-header {
   cursor: grab;
 }
 
+.bouquet-canvas {
+  transition: opacity 0.26s ease;
+}
+
+/* the current bouquet fades out before the next one blooms */
+.bouquet-canvas.is-switching {
+  opacity: 0;
+}
+
 .bouquet-canvas.is-dragging {
   cursor: grabbing;
 }
@@ -364,6 +384,79 @@ body.is-og-capture .hero-header {
   line-height: 1.1;
   color: var(--moon);
   text-shadow: var(--legible);
+}
+
+/* ==========================================================================
+   Back to start, and the arrows between bouquets
+   ========================================================================== */
+.back-to-start {
+  position: fixed;
+  top: max(6px, env(safe-area-inset-top));
+  left: max(6px, env(safe-area-inset-left));
+  z-index: 26;
+  font-size: var(--step-0);
+}
+
+.garden-nav-btn {
+  appearance: none;
+  position: fixed;
+  top: 50%;
+  z-index: 24;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.15rem;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0.5rem 0.4rem;
+  border: 0;
+  background: none;
+  color: var(--moon);
+  font-family: var(--font-serif);
+  cursor: pointer;
+  text-shadow: var(--legible);
+  transform: translateY(-50%);
+}
+
+.garden-nav-prev {
+  left: max(4px, env(safe-area-inset-left));
+}
+
+.garden-nav-next {
+  right: max(4px, env(safe-area-inset-right));
+}
+
+.garden-nav-chevron {
+  font-size: 2.6rem;
+  line-height: 0.8;
+  color: var(--petal-soft);
+  transition: color 0.18s ease, transform 0.18s ease;
+}
+
+.garden-nav-label {
+  max-width: 7rem;
+  font-style: italic;
+  font-size: var(--step-0);
+  line-height: 1.15;
+  text-align: center;
+}
+
+.garden-nav-btn:hover .garden-nav-chevron {
+  color: var(--petal);
+}
+
+.garden-nav-prev:hover .garden-nav-chevron {
+  transform: translateX(-2px);
+}
+
+.garden-nav-next:hover .garden-nav-chevron {
+  transform: translateX(2px);
+}
+
+.garden-nav-btn:focus-visible {
+  outline: 2px solid var(--moon);
+  outline-offset: 2px;
+  border-radius: 4px;
 }
 
 /* ==========================================================================
@@ -477,6 +570,13 @@ body:has(.bloom-whisper.is-visible) .turn-hint {
   opacity: 0;
   visibility: hidden;
   transition: opacity 0.12s ease, visibility 0.12s ease;
+}
+
+/* a locked bouquet has no buttons, so its opening date takes their place */
+.is-bouquet-locked .bloom-caption {
+  bottom: calc(var(--bar-bottom) + 6px);
+  font-size: var(--step-2);
+  color: var(--moon);
 }
 
 @keyframes turn-hint-nudge {
@@ -887,6 +987,16 @@ body:has(.whisper-progress.is-visible) .turn-hint {
   display: none;
 }
 
+@media (min-width: 761px) {
+  .garden-nav-chevron {
+    font-size: 3.2rem;
+  }
+
+  .garden-nav-label {
+    font-size: var(--step-1);
+  }
+}
+
 /* ==========================================================================
    Small screens: the music button gets its own row under the controls
    ========================================================================== */
@@ -901,9 +1011,15 @@ body:has(.whisper-progress.is-visible) .turn-hint {
     --bar-bottom: var(--safe-bottom);
   }
 
+  /* the heading sits under "Back to start" so long headings never collide */
   .hero-header {
-    top: max(12px, env(safe-area-inset-top));
+    top: calc(max(6px, env(safe-area-inset-top)) + 40px);
     width: calc(100vw - 24px);
+  }
+
+  .garden-nav-label {
+    max-width: 4.75rem;
+    font-size: 0.875rem;
   }
 
   .text-btn,
@@ -954,6 +1070,10 @@ body:has(.whisper-progress.is-visible) .turn-hint {
   .turn-hint,
   .control-icon,
   .bottom-bar,
+  .bouquet-canvas,
+  .back-to-start,
+  .garden-nav-btn,
+  .garden-nav-chevron,
   .music-dock,
   .letter-backdrop {
     transition: none;

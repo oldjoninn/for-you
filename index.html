@@ -4,20 +4,20 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <meta name="theme-color" content="#05020b">
-  <title>For You — Pink Oriental Lilies</title>
-  <meta name="description" content="A blooming dense-ASCII bouquet of pink oriental lilies wrapped in violet paper, with an interactive tucked letter.">
+  <title>For My Love: a little garden</title>
+  <meta name="description" content="A little garden of ASCII bouquets, one for each occasion, with a letter tucked inside each.">
 
   <!-- Open Graph / Messenger / iMessage / Twitter link preview -->
   <meta property="og:type" content="website">
   <meta property="og:url" content="https://oldjoninn.github.io/for-you/">
-  <meta property="og:title" content="For My Love — Pink Oriental Lilies">
-  <meta property="og:description" content="Pink oriental lilies wrapped in violet &amp; a letter tucked inside — tap to bloom.">
+  <meta property="og:title" content="For My Love: a little garden">
+  <meta property="og:description" content="A bouquet for each occasion, with a letter tucked inside. Tap to bloom.">
   <meta property="og:image" content="https://oldjoninn.github.io/for-you/og-image.png">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
   <meta name="twitter:card" content="summary_large_image">
-  <meta name="twitter:title" content="For My Love — Pink Oriental Lilies">
-  <meta name="twitter:description" content="Pink oriental lilies wrapped in violet &amp; a letter tucked inside — tap to bloom.">
+  <meta name="twitter:title" content="For My Love: a little garden">
+  <meta name="twitter:description" content="A bouquet for each occasion, with a letter tucked inside. Tap to bloom.">
   <meta name="twitter:image" content="https://oldjoninn.github.io/for-you/og-image.png">
 
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='30' fill='%23000000'/%3E%3Cpath d='M32 10c5 8 7 15 0 22-7-7-5-14 0-22zm0 44c-5-8-7-15 0-22 7 7 5 14 0 22zM10 32c8-5 15-7 22 0-7 7-14 5-22 0zm44 0c-8 5-15 7-22 0 7-7 14-5 22 0z' fill='%23ff7eb3'/%3E%3Ccircle cx='32' cy='32' r='4.5' fill='%23ffd27d'/%3E%3C/svg%3E">
@@ -36,7 +36,7 @@
       </svg>
       <p id="intro-eyebrow" class="intro-eyebrow">A Little Garden, Just For You</p>
       <h2 id="intro-title" class="intro-title">For My Love</h2>
-      <p id="intro-note" class="intro-note">Pink oriental lilies wrapped in violet &amp; a letter tucked inside</p>
+      <p id="intro-note" class="intro-note">A bouquet for each occasion, with a letter tucked inside</p>
       <button id="start-bloom-btn" type="button" class="intro-bloom-btn">Tap to bloom</button>
     </div>
   </div>
@@ -46,7 +46,7 @@
       id="bouquet-canvas"
       class="bouquet-canvas"
       role="img"
-      aria-label="Blooming dense ASCII bouquet of pink oriental lilies wrapped in purple paper with a tucked letter"
+      aria-label="A bouquet drawn in colored ASCII characters, with a letter tucked into the wrapping"
       tabindex="0"
     ></canvas>
   </main>
@@ -54,6 +54,19 @@
   <header class="hero-header">
     <h1 id="hero-title" class="hero-title">For My Love</h1>
   </header>
+
+  <button id="back-to-start-btn" type="button" class="text-btn back-to-start">
+    <span>Back to start</span>
+  </button>
+
+  <button id="prev-bouquet-btn" type="button" class="garden-nav-btn garden-nav-prev" hidden>
+    <span class="garden-nav-chevron" aria-hidden="true">‹</span>
+    <span class="garden-nav-label"></span>
+  </button>
+  <button id="next-bouquet-btn" type="button" class="garden-nav-btn garden-nav-next" hidden>
+    <span class="garden-nav-chevron" aria-hidden="true">›</span>
+    <span class="garden-nav-label"></span>
+  </button>
 
   <div id="bloom-whisper" class="bloom-whisper" role="status" aria-live="polite"></div>
 

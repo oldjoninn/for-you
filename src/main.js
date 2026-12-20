@@ -9,7 +9,7 @@ import {
 } from './bouquetModel.js';
 import { createAsciiRenderer } from './asciiRenderer.js';
 
-const config = window.BOUQUET_CONFIG || {};
+const gardenConfig = window.BOUQUET_CONFIG || {};
 const DEFAULT_LETTER_FRAME = {
   top: '.~*~.  ---===( @}-;-  *  -;-{@ )===---  .~*~.',
   bottom: "'~*~*' ---===(   ~  . * .  ~   )===--- '*~*~'",
@@ -69,6 +69,71 @@ function prefersReducedMotion() {
   return Boolean(reducedMotionQuery && reducedMotionQuery.matches);
 }
 
+// ---------------------------------------------------------------------------
+// The garden: one entry per bouquet, in the order the arrows step through them.
+// Each entry's own fields override the shared ones at the top of config.js.
+// ---------------------------------------------------------------------------
+const LOCKED_BLOOM_T = 2.55; // the bloom paused with the wrap done and every flower still a closed bud
+const SWITCH_FADE_MS = 260;
+const isPreviewMode = urlParams.get('preview') === '1' || isOgMode;
+const garden = buildGarden(gardenConfig);
+let activeBouquetIndex = pickLandingIndex(urlParams.get('bouquet'));
+let config = garden[activeBouquetIndex];
+// found lily messages per bouquet, kept while she moves around the garden
+const foundByBouquet = new Map();
+
+function buildGarden(raw) {
+  const shared = { ...raw };
+  delete shared.bouquets;
+  const entries = Array.isArray(raw.bouquets) && raw.bouquets.length ? raw.bouquets : [{}];
+  return entries.map((entry, i) => ({ ...shared, ...entry, id: entry.id || `bouquet-${i}` }));
+}
+
+function parseOpensOn(value) {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(value || '').trim());
+  return match ? new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3])) : null;
+}
+
+// opens at midnight on its date by the viewer's own clock and stays open after
+function isBouquetOpen(bouquet) {
+  if (isPreviewMode || !bouquet) {
+    return true;
+  }
+  const opens = parseOpensOn(bouquet.opensOn);
+  return !opens || Date.now() >= opens.getTime();
+}
+
+function formatOpensOn(bouquet) {
+  const opens = parseOpensOn(bouquet && bouquet.opensOn);
+  return opens ? opens.toLocaleDateString('en-US', { month: 'long', day: 'numeric' }) : '';
+}
+
+// ?bouquet=<id> if given, else the most recent open bouquet, else the first one
+function pickLandingIndex(requestedId) {
+  if (requestedId) {
+    const requested = garden.findIndex((b) => b.id === requestedId);
+    if (requested >= 0) {
+      return requested;
+    }
+  }
+  let index = 0;
+  for (let i = 0; i < garden.length; i += 1) {
+    if (isBouquetOpen(garden[i])) {
+      index = i;
+    }
+  }
+  return index;
+}
+
+function isActiveLocked() {
+  return !isBouquetOpen(config);
+}
+
+// where the bloom stops: fully open, or paused in bud while locked
+function bloomEnd() {
+  return isActiveLocked() ? LOCKED_BLOOM_T : BLOOM_DURATION;
+}
+
 // DOM references
 const introOverlay = document.getElementById('intro-overlay');
 const introEyebrow = document.getElementById('intro-eyebrow');
@@ -83,6 +148,9 @@ const bottomBar = document.querySelector('.bottom-bar');
 const heroEyebrow = document.getElementById('hero-eyebrow');
 const heroTitle = document.getElementById('hero-title');
 const heroSubtitle = document.getElementById('hero-subtitle');
+const backToStartBtn = document.getElementById('back-to-start-btn');
+const prevBouquetBtn = document.getElementById('prev-bouquet-btn');
+const nextBouquetBtn = document.getElementById('next-bouquet-btn');
 
 const bouquetCanvas = document.getElementById('bouquet-canvas');
 const bloomWhisper = document.getElementById('bloom-whisper');
@@ -132,7 +200,7 @@ let resizePending = false;
 // the intro always waits for a tap and reduced motion only skips the bloom animation after it
 let introDismissed = isOgMode || isAutoplayMode;
 let bloomStarted = introDismissed;
-let bloomTime = (isOgMode || (introDismissed && prefersReducedMotion())) ? BLOOM_DURATION : 0;
+let bloomTime = (isOgMode || (introDismissed && prefersReducedMotion())) ? bloomEnd() : 0;
 let explicitBloomReplay = false;
 let elapsedTime = 0;
 
@@ -197,6 +265,8 @@ let celebrationTriggered = false;
 const discoveredLilies = new Set();
 
 let embedMounted = false;
+let currentEmbed = null; // { music, embedInfo } for the active bouquet's song
+let switchTimer = null;
 let lastPointerDown = null;
 let introHideTimer = null;
 
@@ -372,7 +442,7 @@ function initCopy() {
     heroEyebrow.textContent = config.headerEyebrow;
   }
   if (heroTitle) {
-    heroTitle.textContent = titleText;
+    heroTitle.textContent = config.heading || titleText;
   }
   if (heroSubtitle && config.headerSubtitle) {
     heroSubtitle.textContent = config.headerSubtitle;
@@ -412,6 +482,9 @@ function setBackgroundInert(inert) {
     whisperProgress,
     bloomCaption,
     turnHint,
+    backToStartBtn,
+    prevBouquetBtn,
+    nextBouquetBtn,
   ];
   const value = Boolean(inert);
   for (let i = 0; i < targets.length; i += 1) {
@@ -479,6 +552,16 @@ function updateBloomCaption() {
     return;
   }
 
+  if (isActiveLocked()) {
+    const lockedText = `Opens ${formatOpensOn(config)}`;
+    if (bloomCaption.textContent !== lockedText) {
+      bloomCaption.textContent = lockedText;
+    }
+    const whisperShowing = Boolean(bloomWhisper && bloomWhisper.classList.contains('is-visible'));
+    bloomCaption.classList.toggle('is-visible', introDismissed && !isOgMode && !whisperShowing);
+    return;
+  }
+
   if (
     isOgMode ||
     !introDismissed ||
@@ -535,9 +618,17 @@ function startBloomFromIntro() {
     return;
   }
 
+  const landing = pickLandingIndex(urlParams.get('bouquet'));
+  if (landing !== activeBouquetIndex) {
+    setActiveBouquet(landing);
+  }
+
   introDismissed = true;
   bloomStarted = true;
   bloomTime = 0;
+  // tapping "Tap to bloom" asks for the animation, so it plays even when the
+  // device prefers reduced motion (the same as "Bloom again")
+  explicitBloomReplay = true;
   lastFrameTime = performance.now();
 
   if (introOverlay) {
@@ -547,7 +638,6 @@ function startBloomFromIntro() {
     }
     if (prefersReducedMotion()) {
       introOverlay.hidden = true;
-      bloomTime = BLOOM_DURATION;
     } else {
       introHideTimer = setTimeout(() => {
         if (introOverlay) {
@@ -833,7 +923,7 @@ function stepRotation(dt, now) {
   }
 
   // slow showcase turn once the bloom has finished and nobody has touched it
-  if (introDismissed && bloomTime >= BLOOM_DURATION && spinVelocity === 0) {
+  if (introDismissed && bloomTime >= bloomEnd() && spinVelocity === 0) {
     idleMs += dt * 1000;
     if (idleMs >= AUTO_ROTATE_IDLE_MS) {
       autoBlend = Math.min(1, autoBlend + dt / AUTO_ROTATE_RAMP_S);
@@ -999,6 +1089,7 @@ function updateTurnHint() {
   }
   const show = !hasTurned &&
     !isOgMode &&
+    !isActiveLocked() &&
     introDismissed &&
     bloomTime >= BLOOM_DURATION - 0.4 &&
     !isLetterOpen &&
@@ -1062,9 +1153,10 @@ function tick(now) {
   const reduced = prefersReducedMotion();
 
   if (bloomStarted && (!reduced || explicitBloomReplay)) {
-    if (bloomTime < BLOOM_DURATION) {
-      bloomTime = Math.min(BLOOM_DURATION, bloomTime + dt);
-      if (bloomTime >= BLOOM_DURATION) {
+    const end = bloomEnd();
+    if (bloomTime < end) {
+      bloomTime = Math.min(end, bloomTime + dt);
+      if (bloomTime >= end) {
         explicitBloomReplay = false;
       }
     } else {
@@ -1369,7 +1461,7 @@ function triggerEnvelopeRipple() {
 }
 
 async function openLetter(triggerType) {
-  if (isAnimating || isLetterOpen || !letterBackdrop || !letterModal) {
+  if (isAnimating || isLetterOpen || !letterBackdrop || !letterModal || isActiveLocked()) {
     return;
   }
   if (!introDismissed) {
@@ -1586,18 +1678,30 @@ function parseMusicEmbed(rawUrl) {
   return null;
 }
 
-function initMusicPlayer() {
+// load the active bouquet's song; switching bouquets stops whatever was playing
+function applyMusic() {
   if (!musicDock || !musicToggleBtn || !musicPanel || !musicEmbedSlot) {
     return;
   }
 
+  musicEmbedSlot.replaceChildren();
+  embedMounted = false;
+  musicPanel.hidden = true;
+  musicDock.classList.add('is-collapsed');
+  musicToggleBtn.setAttribute('aria-expanded', 'false');
+
   const music = config.music || {};
   const embedInfo = parseMusicEmbed(music.url);
 
-  if (music.enabled === false || !embedInfo) {
+  // a locked bouquet keeps its song a surprise too
+  if (music.enabled === false || !embedInfo || isActiveLocked()) {
+    currentEmbed = null;
     musicDock.hidden = true;
     return;
   }
+
+  currentEmbed = { music, embedInfo };
+  musicDock.hidden = false;
 
   if (musicTrackLabel) {
     if (music.title && music.artist) {
@@ -1611,8 +1715,18 @@ function initMusicPlayer() {
       musicTrackLabel.textContent = music.title || music.label || 'Our Song';
     }
   }
+}
+
+function initMusicPlayer() {
+  if (!musicDock || !musicToggleBtn || !musicPanel || !musicEmbedSlot) {
+    return;
+  }
 
   musicToggleBtn.addEventListener('click', () => {
+    if (!currentEmbed) {
+      return;
+    }
+    const { music, embedInfo } = currentEmbed;
     const shouldOpen = musicPanel.hidden;
     if (shouldOpen) {
       if (!embedMounted) {
@@ -1635,6 +1749,177 @@ function initMusicPlayer() {
       musicToggleBtn.setAttribute('aria-expanded', 'false');
     }
   });
+
+  applyMusic();
+}
+
+// ---------------------------------------------------------------------------
+// 6b. Moving around the garden and back to the start page
+// ---------------------------------------------------------------------------
+function setNavButton(btn, bouquet, word) {
+  if (!btn) {
+    return;
+  }
+  btn.hidden = !bouquet;
+  if (!bouquet) {
+    return;
+  }
+  const label = btn.querySelector('.garden-nav-label');
+  if (label) {
+    label.textContent = bouquet.occasion || '';
+  }
+  btn.setAttribute('aria-label', `${word} bouquet: ${bouquet.occasion || ''}`.trim());
+}
+
+// the arrows hide at the first and last bouquet
+function updateGardenNav() {
+  setNavButton(prevBouquetBtn, garden[activeBouquetIndex - 1], 'Previous');
+  setNavButton(nextBouquetBtn, garden[activeBouquetIndex + 1], 'Next');
+}
+
+// heading, letter, buttons, arrows and song for the active bouquet
+function applyBouquetCopy() {
+  if (heroTitle) {
+    heroTitle.textContent = config.heading || formatRecipientTitle();
+  }
+  renderNote(0, false);
+  const locked = isActiveLocked();
+  document.body.classList.toggle('is-bouquet-locked', locked);
+  if (openLetterBtn) {
+    openLetterBtn.hidden = locked;
+  }
+  if (bloomAgainBtn) {
+    bloomAgainBtn.hidden = locked;
+  }
+  updateGardenNav();
+  applyMusic();
+}
+
+function setActiveBouquet(index) {
+  foundByBouquet.set(config.id, new Set(discoveredLilies));
+  activeBouquetIndex = clamp(index, 0, garden.length - 1);
+  config = garden[activeBouquetIndex];
+
+  clearCelebrationTimers();
+  hideBloomWhisper();
+  discoveredLilies.clear();
+  const saved = foundByBouquet.get(config.id);
+  if (saved) {
+    saved.forEach((i) => discoveredLilies.add(i));
+  }
+  celebrationTriggered = discoveredLilies.size >= LILY_COUNT;
+  hasOpenedLetter = false;
+  currentNoteIndex = 0;
+  envelopeOpen = 0;
+  letterRise = 0;
+  butterflyPresence = 0;
+
+  // each bouquet arrives facing her at the default size
+  frontTween = null;
+  spinVelocity = 0;
+  rotationY = 0;
+  rotationX = 0;
+  zoom = 1;
+  zoomTarget = 1;
+  panX = 0;
+  panY = 0;
+  panTargetX = 0;
+  panTargetY = 0;
+  noteInteraction();
+
+  if (renderer) {
+    renderer.setHover(null);
+  }
+  if (bouquetCanvas) {
+    bouquetCanvas.classList.remove('is-interactive-hover');
+  }
+
+  applyBouquetCopy();
+  updateWhisperProgress();
+  updateBloomCaption();
+  updateTurnHint();
+}
+
+// the current bouquet fades out and the next one blooms in its place
+function switchBouquet(step) {
+  const target = activeBouquetIndex + step;
+  if (
+    target < 0 ||
+    target >= garden.length ||
+    !introDismissed ||
+    isLetterOpen ||
+    isAnimating ||
+    switchTimer
+  ) {
+    return;
+  }
+
+  const swap = () => {
+    switchTimer = null;
+    setActiveBouquet(target);
+    bloomStarted = true;
+    bloomTime = 0;
+    explicitBloomReplay = true;
+    lastFrameTime = performance.now();
+    renderCurrentFrame();
+    if (bouquetCanvas) {
+      bouquetCanvas.classList.remove('is-switching');
+    }
+    startLoop();
+  };
+
+  if (prefersReducedMotion() || !bouquetCanvas) {
+    swap();
+    return;
+  }
+  bouquetCanvas.classList.add('is-switching');
+  switchTimer = setTimeout(swap, SWITCH_FADE_MS);
+}
+
+function returnToStart() {
+  if (!introOverlay || !introDismissed || isLetterOpen || isAnimating) {
+    return;
+  }
+  if (switchTimer) {
+    clearTimeout(switchTimer);
+    switchTimer = null;
+  }
+  if (introHideTimer) {
+    clearTimeout(introHideTimer);
+    introHideTimer = null;
+  }
+  if (bouquetCanvas) {
+    bouquetCanvas.classList.remove('is-switching');
+  }
+
+  clearCelebrationTimers();
+  hideBloomWhisper();
+  applyMusic(); // stops the song
+
+  introDismissed = false;
+  bloomStarted = false;
+  explicitBloomReplay = false;
+  bloomTime = 0;
+  butterflyPresence = 0;
+  spinVelocity = 0;
+
+  introOverlay.hidden = false;
+  void introOverlay.offsetWidth;
+  introOverlay.classList.remove('is-dismissed');
+  setBackgroundInert(true);
+
+  updateWhisperProgress();
+  updateBloomCaption();
+  updateTurnHint();
+  renderCurrentFrame();
+
+  if (startBloomBtn && typeof startBloomBtn.focus === 'function') {
+    try {
+      startBloomBtn.focus({ preventScroll: true });
+    } catch {
+      startBloomBtn.focus();
+    }
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -1674,6 +1959,20 @@ function handleCanvasTap(clientX, clientY) {
   }
 
   const id = renderer.sampleId(cell.x, cell.y);
+
+  if (isActiveLocked()) {
+    const isFlower = (id >= ID.LILY_BASE && id < ID.LILY_BASE + LILY_TOTAL) || id === ID.BUD;
+    if (isFlower || id === ID.WRAP || id === ID.STEM) {
+      renderer.ripple(cell.x, cell.y);
+    }
+    if (isFlower) {
+      showWhisperText(`Still in bud until ${formatOpensOn(config)}`, {
+        duration: WHISPER_DURATION_MS,
+        celebration: false,
+      });
+    }
+    return;
+  }
 
   if (id === ID.ENVELOPE && model.isEnvelopeVisible(bloomTime)) {
     openLetter('envelope');
@@ -2001,6 +2300,24 @@ function bindEvents() {
     });
   }
 
+  if (backToStartBtn) {
+    backToStartBtn.addEventListener('click', () => {
+      returnToStart();
+    });
+  }
+
+  if (prevBouquetBtn) {
+    prevBouquetBtn.addEventListener('click', () => {
+      switchBouquet(-1);
+    });
+  }
+
+  if (nextBouquetBtn) {
+    nextBouquetBtn.addEventListener('click', () => {
+      switchBouquet(1);
+    });
+  }
+
   if (openLetterBtn) {
     openLetterBtn.addEventListener('click', () => {
       openLetter('button');
@@ -2125,7 +2442,7 @@ function bindEvents() {
         // leave the intro up if it is still waiting and jump a started bloom to its end
         explicitBloomReplay = false;
         if (bloomStarted) {
-          bloomTime = BLOOM_DURATION;
+          bloomTime = bloomEnd();
         }
         elapsedTime = 0;
         parallaxX = 0;
@@ -2165,6 +2482,7 @@ initCopy();
 initIntroOverlay();
 initBouquetStage();
 initMusicPlayer();
+applyBouquetCopy();
 bindEvents();
 
 window.__BOUQUET__ = {
@@ -2172,6 +2490,8 @@ window.__BOUQUET__ = {
   renderer,
   skipIntro: startBloomFromIntro,
   getState: () => ({
+    bouquet: config.id,
+    locked: isActiveLocked(),
     t: bloomTime,
     time: elapsedTime,
     bloomDone: bloomTime >= BLOOM_DURATION,
