@@ -687,15 +687,71 @@ body.is-og-capture .hero-header {
   cursor: pointer;
 }
 
+.garden-tile-stage {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 4 / 5;
+  overflow: hidden;
+  border-radius: 6px;
+}
+
 .garden-tile-art {
   display: block;
   width: 100%;
-  aspect-ratio: 4 / 5;
+  height: 100%;
   transition: transform 0.3s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-.garden-tile:hover .garden-tile-art {
+.garden-tile:not(:disabled):hover .garden-tile-art {
   transform: translateY(-3px);
+}
+
+.garden-tile.is-locked {
+  cursor: default;
+}
+
+.garden-tile.is-locked .garden-tile-art {
+  opacity: 0.92;
+}
+
+.garden-tile.is-locked .garden-tile-stage::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(
+    circle at 50% 44%,
+    rgba(13, 6, 24, 0.04) 0%,
+    rgba(13, 6, 24, 0.36) 72%,
+    rgba(13, 6, 24, 0.78) 100%
+  );
+}
+
+.garden-tile-lock {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 999px;
+  background: rgba(13, 6, 24, 0.68);
+  border: 1px solid rgba(246, 236, 243, 0.22);
+  color: rgba(246, 236, 243, 0.72);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.6);
+  pointer-events: none;
+}
+
+.garden-tile-lock svg {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 
 .garden-tile-occasion {
@@ -703,6 +759,10 @@ body.is-og-capture .hero-header {
   font-size: var(--step-1);
   font-weight: 500;
   line-height: 1.15;
+}
+
+.garden-tile.is-locked .garden-tile-occasion {
+  color: var(--moon-muted);
 }
 
 .garden-tile-date {

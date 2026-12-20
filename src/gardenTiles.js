@@ -69,8 +69,8 @@ export function createGardenTiles() {
   // draws one bouquet into a tile canvas
   //   flower, palette   what to draw (flower 'none' is the empty wrap)
   //   rotationY         the slow turn
-  //   bloomT            how far the bloom has played
-  function draw(canvas, { flower, palette, rotationY = 0, bloomT = BLOOM_DURATION } = {}) {
+  //   shadow            draws a dark monochrome silhouette without the envelope
+  function draw(canvas, { flower, palette, rotationY = 0, bloomT = BLOOM_DURATION, shadow = false } = {}) {
     const grid = fit(canvas);
     const ctx = grid && canvas.getContext('2d');
     if (!grid || !ctx) {
@@ -90,6 +90,7 @@ export function createGardenTiles() {
       cellAspect: CELL_ASPECT,
       zoom: 1.2,
       panY: 0.03,
+      envelope: !shadow,
     });
     const src = model.getColorData();
 
@@ -114,9 +115,19 @@ export function createGardenTiles() {
         const density = shade * (1.06 - 0.06 * shade);
         const glyph = Math.max(1, Math.min(15, Math.round(1 + density * 14)));
         const mask = masks[glyph];
-        const rr = Math.min(255, r0 * (1.3 - 0.06 * r0) * 255);
-        const gg = Math.min(255, g0 * (1.3 - 0.06 * g0) * 255);
-        const bb = Math.min(255, b0 * (1.3 - 0.06 * b0) * 255);
+        let rr;
+        let gg;
+        let bb;
+        if (shadow) {
+          const lum = Math.pow(shade, 0.85);
+          rr = Math.round(34 + lum * 68);
+          gg = Math.round(28 + lum * 54);
+          bb = Math.round(52 + lum * 102);
+        } else {
+          rr = Math.min(255, r0 * (1.3 - 0.06 * r0) * 255);
+          gg = Math.min(255, g0 * (1.3 - 0.06 * g0) * 255);
+          bb = Math.min(255, b0 * (1.3 - 0.06 * b0) * 255);
+        }
 
         const ox = cx * cw;
         const oy = cy * ch;
