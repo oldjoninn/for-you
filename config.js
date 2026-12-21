@@ -77,6 +77,37 @@ window.BOUQUET_CONFIG = {
   // After "Tap to bloom" she lands on the most recent bouquet that's open,
   // and the grid button at the top right shows them all.
   bouquets: [
+    {
+      id: "official-day",
+      occasion: "The Day We Became Official",
+      heading: "The day we became official, My Love",
+      opensOn: "2026-09-06",
+      flower: "rose",
+      letter: {
+        date: "September 6, 2026",
+        greeting: "Dearest,",
+        pages: [
+          [
+            "Your official day letter goes here."
+          ]
+        ],
+        closing: "With all my heart,",
+        signature: "Yours Always",
+        postscript: "",
+        photo: { src: "", caption: "" }
+      },
+      bloomWhispers: [
+        "Official day message 1 goes here.",
+        "Official day message 2 goes here.",
+        "Official day message 3 goes here.",
+        "Official day message 4 goes here.",
+        "Official day message 5 goes here."
+      ],
+      budWhisper: "Official day bud message goes here.",
+      allWhispersFound: "Official day all-found message goes here.",
+      music: { enabled: false, label: "Our Song", title: "", artist: "", url: "" }
+    },
+
     // Monthsary letters: these replace the generated monthsaries with the same id.
     {
       id: "monthsary-1",

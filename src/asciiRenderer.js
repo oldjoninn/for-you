@@ -71,6 +71,7 @@ uniform vec3 uHover;       // (cellX, cellY, strength 0..1)
 uniform vec4 uRipples[8];  // (cellX, cellY, ageSec, durationSec)
 uniform float uStarShift;  // star field drift in cells so space turns slowly with the bouquet
 uniform float uBacking;    // dark veil behind bouquet cells so glyphs stay readable over the nebula
+uniform float uShadow;     // 1.0 draws a dark monochrome silhouette (matching locked grid tiles)
 
 float hash12(vec2 p) {
   vec3 p3 = fract(vec3(p.xyx) * 0.1031);
@@ -305,13 +306,27 @@ void main() {
 
   // 6. Color boost (~pow(c,0.96)*1.24) that keeps saturation, with the stroke
   //    core lifted multiplicatively so bright cells don't wash out to white.
-  vec3 vivid = src.rgb * (vec3(1.30) - vec3(0.06) * src.rgb);
-  float hoverBright = hoverFalloff * (0.18 + 0.10 * (hoverWave * 0.5 + 0.5) * activeMotion);
-  float totalGain = 1.0 + idleLift + hoverBright + rippleSparkle * 0.42;
-  vec3 col = vivid * totalGain * (1.0 + strokeCore * 0.12);
+  //    In shadow mode (locked bouquets), render the same dark monochrome violet
+  //    silhouette used in the garden grid tiles.
+  vec3 col;
+  if (uShadow > 0.5) {
+    float lum = pow(shade, 0.85);
+    vec3 shadowBase = vec3(34.0 / 255.0, 28.0 / 255.0, 52.0 / 255.0)
+      + lum * vec3(68.0 / 255.0, 54.0 / 255.0, 102.0 / 255.0);
+    float shadowGain = 1.0 + idleLift * 0.45 + hoverFalloff * 0.14 + rippleSparkle * 0.25;
+    col = shadowBase * shadowGain * (1.0 + strokeCore * 0.08);
+    if (rippleSparkle > 0.001) {
+      col = mix(col, vec3(0.55, 0.46, 0.78), clamp(rippleSparkle * 0.28, 0.0, 0.36));
+    }
+  } else {
+    vec3 vivid = src.rgb * (vec3(1.30) - vec3(0.06) * src.rgb);
+    float hoverBright = hoverFalloff * (0.18 + 0.10 * (hoverWave * 0.5 + 0.5) * activeMotion);
+    float totalGain = 1.0 + idleLift + hoverBright + rippleSparkle * 0.42;
+    col = vivid * totalGain * (1.0 + strokeCore * 0.12);
 
-  if (rippleSparkle > 0.001) {
-    col = mix(col, vec3(1.0, 0.88, 0.95), clamp(rippleSparkle * 0.34, 0.0, 0.44));
+    if (rippleSparkle > 0.001) {
+      col = mix(col, vec3(1.0, 0.88, 0.95), clamp(rippleSparkle * 0.34, 0.0, 0.44));
+    }
   }
   col = clamp(col, 0.0, 1.0);
 
@@ -525,6 +540,7 @@ export function createAsciiRenderer(canvasEl, options = {}) {
   let celebrateDurationSec = 0;
   let dustScroll = 0;
   let starShift = 0;
+  let shadowMode = false;
   // star column wraps so the field repeats seamlessly as the bouquet turns
   const starColumn = (cx) => {
     const span = Math.max(1, cols);
@@ -589,6 +605,7 @@ export function createAsciiRenderer(canvasEl, options = {}) {
       uDustScroll: gl.getUniformLocation(program, 'uDustScroll'),
       uStarShift: gl.getUniformLocation(program, 'uStarShift'),
       uBacking: gl.getUniformLocation(program, 'uBacking'),
+      uShadow: gl.getUniformLocation(program, 'uShadow'),
       uReducedMotion: gl.getUniformLocation(program, 'uReducedMotion'),
       uHasRipples: gl.getUniformLocation(program, 'uHasRipples'),
       uCelebrate: gl.getUniformLocation(program, 'uCelebrate'),
@@ -860,6 +877,7 @@ export function createAsciiRenderer(canvasEl, options = {}) {
     gl.uniform1f(uniforms.uDustScroll, dustScroll);
     gl.uniform1f(uniforms.uStarShift, starShift);
     gl.uniform1f(uniforms.uBacking, BOUQUET_BACKING);
+    gl.uniform1f(uniforms.uShadow, shadowMode ? 1 : 0);
     gl.uniform1f(uniforms.uReducedMotion, reduced ? 1 : 0);
     gl.uniform1f(uniforms.uHasRipples, hasActiveRipple ? 1 : 0);
     gl.uniform1f(uniforms.uCelebrate, celebrateLevel);
@@ -1061,17 +1079,35 @@ export function createAsciiRenderer(canvasEl, options = {}) {
         const glyphIdx = Math.max(1, Math.min(15, Math.round(glyphFloat)));
 
         const hoverBright = hoverFalloff * (0.18 + 0.10 * (hoverWave * 0.5 + 0.5) * activeMotion);
-        const gain = (1 + idleLift + hoverBright + rippleSparkle * 0.42) * a;
-        const flashMix = Math.max(0, Math.min(0.44, rippleSparkle * 0.34));
+        let rr;
+        let gg;
+        let bb;
 
-        let rr = r0 * (1.30 - 0.06 * r0) * gain;
-        let gg = g0 * (1.30 - 0.06 * g0) * gain;
-        let bb = b0 * (1.30 - 0.06 * b0) * gain;
+        if (shadowMode) {
+          const lum = Math.pow(shade, 0.85);
+          const shadowGain = (1 + idleLift * 0.45 + hoverFalloff * 0.14 + rippleSparkle * 0.25) * a;
+          rr = ((34 + lum * 68) / 255) * shadowGain;
+          gg = ((28 + lum * 54) / 255) * shadowGain;
+          bb = ((52 + lum * 102) / 255) * shadowGain;
+          const sFlash = Math.max(0, Math.min(0.36, rippleSparkle * 0.28));
+          if (sFlash > 0) {
+            rr = rr * (1 - sFlash) + 0.55 * sFlash;
+            gg = gg * (1 - sFlash) + 0.46 * sFlash;
+            bb = bb * (1 - sFlash) + 0.78 * sFlash;
+          }
+        } else {
+          const gain = (1 + idleLift + hoverBright + rippleSparkle * 0.42) * a;
+          const flashMix = Math.max(0, Math.min(0.44, rippleSparkle * 0.34));
 
-        if (flashMix > 0) {
-          rr = rr * (1 - flashMix) + 1.0 * flashMix;
-          gg = gg * (1 - flashMix) + 0.88 * flashMix;
-          bb = bb * (1 - flashMix) + 0.95 * flashMix;
+          rr = r0 * (1.30 - 0.06 * r0) * gain;
+          gg = g0 * (1.30 - 0.06 * g0) * gain;
+          bb = b0 * (1.30 - 0.06 * b0) * gain;
+
+          if (flashMix > 0) {
+            rr = rr * (1 - flashMix) + 1.0 * flashMix;
+            gg = gg * (1 - flashMix) + 0.88 * flashMix;
+            bb = bb * (1 - flashMix) + 0.95 * flashMix;
+          }
         }
 
         const rOut = Math.max(0, Math.min(255, Math.round(rr * 255)));
@@ -1249,6 +1285,10 @@ export function createAsciiRenderer(canvasEl, options = {}) {
     starShift = Number.isFinite(cells) ? cells : 0;
   }
 
+  function setShadow(enabled) {
+    shadowMode = Boolean(enabled);
+  }
+
   function clearSource() {
     colorCtx.clearRect(0, 0, colorCanvas.width, colorCanvas.height);
     idCtx.clearRect(0, 0, idCanvas.width, idCanvas.height);
@@ -1297,6 +1337,7 @@ export function createAsciiRenderer(canvasEl, options = {}) {
     getSourceContexts,
     clearSource,
     setStarShift,
+    setShadow,
     draw,
     ripple,
     celebrate,
