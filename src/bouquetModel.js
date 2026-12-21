@@ -925,24 +925,32 @@ export function createBouquetModel(/* opts = {} */) {
       } else {
         colorImg = { width: cols, height: rows, data: new Uint8ClampedArray(count * 4) };
       }
-      if (idCtx && typeof idCtx.createImageData === 'function') {
-        idImg = idCtx.createImageData(cols, rows);
-      } else {
-        idImg = { width: cols, height: rows, data: new Uint8ClampedArray(count * 4) };
-      }
       colorData = colorImg.data;
-      idData = idImg.data;
       colorData32 = IS_LE ? new Uint32Array(colorData.buffer, colorData.byteOffset, count) : null;
+      idImg = null;
+      idData = null;
+      idData32 = null;
+    }
+    if (idCtx && !idImg) {
+      idImg = typeof idCtx.createImageData === 'function'
+        ? idCtx.createImageData(cols, rows)
+        : { width: cols, height: rows, data: new Uint8ClampedArray(count * 4) };
+      idData = idImg.data;
       idData32 = IS_LE ? new Uint32Array(idData.buffer, idData.byteOffset, count) : null;
     }
     zBuf.fill(-1e6);
     idBuf.fill(0);
     if (colorData32) {
       colorData32.fill(0);
-      idData32.fill(0);
     } else {
       colorData.fill(0);
-      idData.fill(0);
+    }
+    if (idCtx) {
+      if (idData32) {
+        idData32.fill(0);
+      } else if (idData) {
+        idData.fill(0);
+      }
     }
   }
 
@@ -4096,32 +4104,34 @@ export function createBouquetModel(/* opts = {} */) {
     }
     renderWrapSkirt(t);
 
-    // Paint IDs without anti-aliasing: rgb(id * 20, 0, 0), alpha 255
-    const total = c * r;
-    const i32 = idData32;
-    if (i32) {
-      for (let idx = 0; idx < total; idx++) {
-        const id = idBuf[idx];
-        if (id !== 0) {
-          i32[idx] = 0xff000000 | (id * 20);
+    if (idCtx) {
+      // Paint IDs without anti-aliasing: rgb(id * 20, 0, 0), alpha 255
+      const total = c * r;
+      const i32 = idData32;
+      if (i32) {
+        for (let idx = 0; idx < total; idx++) {
+          const id = idBuf[idx];
+          if (id !== 0) {
+            i32[idx] = 0xff000000 | (id * 20);
+          }
+        }
+      } else if (idData) {
+        for (let idx = 0; idx < total; idx++) {
+          const id = idBuf[idx];
+          if (id !== 0) {
+            const o = idx << 2;
+            idData[o] = id * 20;
+            idData[o + 3] = 255;
+          }
         }
       }
-    } else {
-      for (let idx = 0; idx < total; idx++) {
-        const id = idBuf[idx];
-        if (id !== 0) {
-          const o = idx << 2;
-          idData[o] = id * 20;
-          idData[o + 3] = 255;
-        }
+      if (typeof idCtx.putImageData === 'function') {
+        idCtx.putImageData(idImg, 0, 0);
       }
     }
 
     if (colorCtx && typeof colorCtx.putImageData === 'function') {
       colorCtx.putImageData(colorImg, 0, 0);
-    }
-    if (idCtx && typeof idCtx.putImageData === 'function') {
-      idCtx.putImageData(idImg, 0, 0);
     }
   }
 
@@ -4178,14 +4188,20 @@ export function createBouquetModel(/* opts = {} */) {
     return f.whisper;
   }
 
-  // the last frame's colors as RGBA bytes, for callers that draw without a canvas
+  // the last frame's colors as RGBA bytes, for callers that upload directly to WebGL
   function getColorData() {
     return colorData;
+  }
+
+  // the last frame's raw hit-test IDs (Uint8Array, 1 byte per cell)
+  function getIdData() {
+    return idBuf;
   }
 
   return {
     render,
     getColorData,
+    getIdData,
     getLilyAnchor,
     getLilyWhisperIndex,
     pickButterfly,

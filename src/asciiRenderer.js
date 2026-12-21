@@ -522,6 +522,9 @@ export function createAsciiRenderer(canvasEl, options = {}) {
   let glyphTex = null;
   let colorTexW = 0;
   let colorTexH = 0;
+  let directColorBytes = null;
+  let directIdBytes = null;
+  let directColorDirty = false;
   let atlasTileW = 16;
   let atlasTileH = 26;
   let atlasBuilt = false;
@@ -648,7 +651,7 @@ export function createAsciiRenderer(canvasEl, options = {}) {
       antialias: false,
       depth: false,
       stencil: false,
-      preserveDrawingBuffer: true,
+      preserveDrawingBuffer: Boolean(options.preserveDrawingBuffer),
       powerPreference: 'high-performance',
     };
     const gl2 = canvasEl.getContext('webgl2', glAttrs);
@@ -832,16 +835,32 @@ export function createAsciiRenderer(canvasEl, options = {}) {
     gl.useProgram(program);
 
     // Upload the cols x rows bouquet color buffer (reallocate only on resize).
+    // When setFrameBuffers() provides a raw Uint8Array, upload it directly
+    // without touching a 2D canvas, and skip redundant uploads when unchanged.
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, colorTex);
-    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, 0);
-    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, 0);
-    if (colorTexW !== cols || colorTexH !== rows) {
-      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, colorCanvas);
-      colorTexW = cols;
-      colorTexH = rows;
+    if (directColorBytes) {
+      if (colorTexW !== cols || colorTexH !== rows) {
+        gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, 0);
+        gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, 0);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, cols, rows, 0, gl.RGBA, gl.UNSIGNED_BYTE, directColorBytes);
+        colorTexW = cols;
+        colorTexH = rows;
+        directColorDirty = false;
+      } else if (directColorDirty) {
+        gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, cols, rows, gl.RGBA, gl.UNSIGNED_BYTE, directColorBytes);
+        directColorDirty = false;
+      }
     } else {
-      gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, gl.RGBA, gl.UNSIGNED_BYTE, colorCanvas);
+      gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, 0);
+      gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, 0);
+      if (colorTexW !== cols || colorTexH !== rows) {
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, colorCanvas);
+        colorTexW = cols;
+        colorTexH = rows;
+      } else {
+        gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, gl.RGBA, gl.UNSIGNED_BYTE, colorCanvas);
+      }
     }
 
     gl.activeTexture(gl.TEXTURE1);
@@ -894,8 +913,7 @@ export function createAsciiRenderer(canvasEl, options = {}) {
 
     ctx2d.clearRect(0, 0, physW, physH);
 
-    const img = colorCtx.getImageData(0, 0, cols, rows);
-    const data = img.data;
+    const data = directColorBytes || colorCtx.getImageData(0, 0, cols, rows).data;
 
     const physCellW = physW / cols;
     const physCellH = physH / rows;
@@ -1230,12 +1248,17 @@ export function createAsciiRenderer(canvasEl, options = {}) {
     const w = x1 - x0 + 1;
     const h = y1 - y0 + 1;
 
-    const data = idCtx.getImageData(x0, y0, w, h).data;
-    const decode = (gx, gy) => {
-      const idx = ((gy - y0) * w + (gx - x0)) * 4;
-      if (data[idx + 3] < 128) return 0;
-      return Math.round(data[idx] / 20);
-    };
+    let decode;
+    if (directIdBytes && directIdBytes.length >= cols * rows) {
+      decode = (gx, gy) => directIdBytes[gy * cols + gx] || 0;
+    } else {
+      const data = idCtx.getImageData(x0, y0, w, h).data;
+      decode = (gx, gy) => {
+        const idx = ((gy - y0) * w + (gx - x0)) * 4;
+        if (data[idx + 3] < 128) return 0;
+        return Math.round(data[idx] / 20);
+      };
+    }
 
     // 1. The center pixel wins if it isn't empty.
     const centerId = decode(cx, cy);
@@ -1289,7 +1312,23 @@ export function createAsciiRenderer(canvasEl, options = {}) {
     shadowMode = Boolean(enabled);
   }
 
+  function setFrameBuffers(colorBytes, idBytes) {
+    if (colorBytes && colorBytes.byteLength === cols * rows * 4) {
+      directColorBytes = colorBytes instanceof Uint8Array
+        ? colorBytes
+        : new Uint8Array(colorBytes.buffer, colorBytes.byteOffset, colorBytes.byteLength);
+      directColorDirty = true;
+    } else {
+      directColorBytes = null;
+      directColorDirty = false;
+    }
+    directIdBytes = idBytes && idBytes.length >= cols * rows ? idBytes : null;
+  }
+
   function clearSource() {
+    directColorBytes = null;
+    directIdBytes = null;
+    directColorDirty = false;
     colorCtx.clearRect(0, 0, colorCanvas.width, colorCanvas.height);
     idCtx.clearRect(0, 0, idCanvas.width, idCanvas.height);
   }
@@ -1338,6 +1377,7 @@ export function createAsciiRenderer(canvasEl, options = {}) {
     clearSource,
     setStarShift,
     setShadow,
+    setFrameBuffers,
     draw,
     ripple,
     celebrate,
