@@ -24,8 +24,9 @@ import {
   verifyVaultKey,
   verifyPreviewPassphrase,
 } from './vault.js';
+import { createAdminEditor } from './adminEditor.js';
 
-const gardenConfig = window.BOUQUET_CONFIG || {};
+let gardenConfig = window.BOUQUET_CONFIG || {};
 const DEFAULT_LETTER_FRAME = {
   top: '.~*~.  ---===( @}-;-  *  -;-{@ )===---  .~*~.',
   bottom: "'~*~*' ---===(   ~  . * .  ~   )===--- '*~*~'",
@@ -142,7 +143,7 @@ const FLOWER_NAMES = {
 const SWITCH_FADE_MS = 260;
 // ?preview=1 works only on local dev/loopback hosts; deployed hosts unlock via secret trigger
 let isPreviewMode = (urlParams.get('preview') === '1' && (Boolean(import.meta.env && import.meta.env.DEV) || isLocalHost)) || readSessionPreview();
-const garden = buildGarden(gardenConfig);
+let garden = buildGarden(gardenConfig);
 const store = loadStore();
 saveStore();
 let activeBouquetIndex = pickLandingIndex(urlParams.get('bouquet'));
@@ -304,9 +305,9 @@ function bouquetPalette(bouquet) {
   return (bouquet && bouquet.palette) || DEFAULT_PALETTE[bouquet && bouquet.flower] || DEFAULT_PALETTE.lily;
 }
 
-// where the bloom stops: fully open, or paused in bud while locked
+// locked bouquets show the full shadowed silhouette right away, matching the grid tile
 function bloomEnd() {
-  return isActiveLocked() ? LOCKED_BLOOM_T : BLOOM_DURATION;
+  return BLOOM_DURATION;
 }
 
 // DOM references
@@ -373,6 +374,8 @@ const musicEmbedSlot = document.getElementById('music-embed-slot');
 const musicOpenLink = document.getElementById('music-open-link');
 
 const secretPreviewBtn = document.getElementById('secret-preview-btn');
+const adminBar = document.getElementById('admin-bar');
+const adminOpenBtn = document.getElementById('admin-open-btn');
 const previewExitBtn = document.getElementById('preview-exit-btn');
 const passphraseBackdrop = document.getElementById('passphrase-backdrop');
 const passphraseModal = document.getElementById('passphrase-modal');
@@ -641,17 +644,98 @@ async function restoreSavedVaultKey() {
   }
 }
 
+let adminEditor = null;
+
+function isAdminEditorOpen() {
+  return Boolean(adminEditor && adminEditor.isOpen());
+}
+
+async function reloadGardenFromConfig(nextConfig, { selectId = null, nextVaultKey = null, nextReplyEndpoint = null } = {}) {
+  gardenConfig = nextConfig;
+  window.BOUQUET_CONFIG = nextConfig;
+  decryptedIds.clear();
+  if (nextVaultKey) {
+    vaultKey = nextVaultKey;
+  }
+  if (typeof nextReplyEndpoint === 'string') {
+    decryptedReplyEndpoint = nextReplyEndpoint || null;
+  }
+  garden = buildGarden(gardenConfig);
+  gardenTileEls = [];
+  if (gardenGridList) {
+    gardenGridList.innerHTML = '';
+  }
+
+  const desiredId = selectId || (config && config.id);
+  const idx = desiredId ? garden.findIndex((b) => b.id === desiredId) : -1;
+  activeBouquetIndex = idx >= 0 ? idx : clamp(activeBouquetIndex, 0, Math.max(0, garden.length - 1));
+  config = garden[activeBouquetIndex];
+
+  if (vaultKey) {
+    await decryptOpenBouquets();
+  }
+  applyBouquetCopy();
+  updateWhisperProgress();
+  updateBloomCaption();
+  updateTurnHint();
+  updateIntroMeta();
+  updateGridLockButton();
+  if (introDismissed) {
+    bloomTime = bloomEnd();
+    renderCurrentFrame();
+  }
+}
+
+function getAdminEditor() {
+  if (!adminEditor) {
+    adminEditor = createAdminEditor({
+      getConfig: () => gardenConfig,
+      getVaultKey: () => vaultKey,
+      getDecryptedReplyEndpoint: () => decryptedReplyEndpoint,
+      getActiveBouquetId: () => (config ? config.id : null),
+      onVaultKeyUnlocked: async (key) => {
+        vaultKey = key;
+        await decryptOpenBouquets();
+        applyBouquetCopy();
+        updateWhisperProgress();
+        updateBloomCaption();
+        updateTurnHint();
+        updateGridLockButton();
+      },
+      onApplyPreview: (previewCfg, targetId) => {
+        reloadGardenFromConfig(previewCfg, { selectId: targetId });
+      },
+      onPublished: async (encryptedCfg, { vaultKey: nextKey, selectId, replyEndpoint }) => {
+        await reloadGardenFromConfig(encryptedCfg, {
+          selectId,
+          nextVaultKey: nextKey,
+          nextReplyEndpoint: replyEndpoint,
+        });
+      },
+      onOpenChange: (open) => {
+        setBackgroundInert(open || isLetterOpen || isGardenGridOpen || !introDismissed || Boolean(passphraseState));
+        if (open) {
+          stopLoop();
+        } else if (introDismissed && !isLetterOpen && !isGardenGridOpen) {
+          startLoop();
+        }
+      },
+    });
+  }
+  return adminEditor;
+}
+
 function updatePreviewControls() {
   document.body.classList.toggle('is-preview-mode', isPreviewMode);
   if (secretPreviewBtn) {
     secretPreviewBtn.hidden = !introDismissed || isOgMode || isPreviewMode;
   }
-  if (previewExitBtn) {
-    previewExitBtn.hidden = !introDismissed || isOgMode || !isPreviewMode;
+  if (adminBar) {
+    adminBar.hidden = !introDismissed || isOgMode || !isPreviewMode;
   }
 }
 
-async function enterPreviewMode() {
+async function enterPreviewMode({ openEditor = false } = {}) {
   isPreviewMode = true;
   writeSessionPreview(true);
   updatePreviewControls();
@@ -660,6 +744,9 @@ async function enterPreviewMode() {
   }
   updateGridLockButton();
   refreshLockState();
+  if (openEditor) {
+    await getAdminEditor().open();
+  }
 }
 
 function forceCloseLetter() {
@@ -687,12 +774,15 @@ function forceCloseLetter() {
   envelopeOpen = 0;
   isLetterOpen = false;
   isAnimating = false;
-  setBackgroundInert(isGardenGridOpen || !introDismissed || Boolean(passphraseState));
+  setBackgroundInert(isGardenGridOpen || !introDismissed || Boolean(passphraseState) || isAdminEditorOpen());
   updateWhisperProgress();
   updateTurnHint();
 }
 
 function exitPreviewMode() {
+  if (adminEditor && adminEditor.isOpen()) {
+    adminEditor.close({ restoreFocus: false });
+  }
   isPreviewMode = false;
   writeSessionPreview(false);
   updatePreviewControls();
@@ -721,16 +811,16 @@ function openPassphraseModal(mode, onSuccess = null) {
 
   const isPreviewPrompt = mode === 'preview';
   if (passphraseEyebrow) {
-    passphraseEyebrow.textContent = isPreviewPrompt ? 'Owner preview' : 'Sealed for you';
+    passphraseEyebrow.textContent = isPreviewPrompt ? 'Owner admin' : 'Sealed for you';
   }
   if (passphraseTitle) {
-    passphraseTitle.textContent = isPreviewPrompt ? 'Enter preview passphrase' : 'Enter your passphrase';
+    passphraseTitle.textContent = isPreviewPrompt ? 'Enter admin passphrase' : 'Enter your passphrase';
   }
   if (passphraseNote) {
     passphraseNote.textContent = isPreviewPrompt
-      ? 'Opens upcoming bouquets in this tab without saving progress.'
+      ? 'Opens the encrypted letter editor and previews upcoming bouquets in this tab.'
       : (isPreviewMode
-        ? 'Only kept for this tab while previewing.'
+        ? 'Only kept for this tab while in admin mode.'
         : 'Your device will remember it after this.');
   }
   passphraseInput.value = '';
@@ -746,7 +836,7 @@ function openPassphraseModal(mode, onSuccess = null) {
   }
   if (passphraseSubmitBtn) {
     passphraseSubmitBtn.disabled = false;
-    passphraseSubmitBtn.textContent = isPreviewPrompt ? 'Preview' : 'Unlock';
+    passphraseSubmitBtn.textContent = 'Unlock';
   }
 
   passphraseBackdrop.hidden = false;
@@ -840,8 +930,7 @@ async function handlePassphraseSubmit(e) {
         return;
       }
       closePassphraseModal({ restoreFocus: false });
-      await enterPreviewMode();
-      focusCanvas();
+      await enterPreviewMode({ openEditor: true });
       return;
     }
 
@@ -1150,7 +1239,7 @@ function setBackgroundInert(inert) {
     backToStartBtn,
     gardenGridBtn,
     secretPreviewBtn,
-    previewExitBtn,
+    adminBar,
     prevBouquetBtn,
     nextBouquetBtn,
   ];
@@ -1348,8 +1437,9 @@ function getRenderTime() {
 }
 
 function getModelOpts(cellAspect) {
+  const locked = isActiveLocked();
   return {
-    t: bloomTime,
+    t: locked ? BLOOM_DURATION : bloomTime,
     time: getRenderTime(),
     cellAspect,
     rotationY,
@@ -1358,16 +1448,17 @@ function getModelOpts(cellAspect) {
     parallaxY,
     breezeX,
     breezeY,
-    envelopeOpen,
-    letterRise,
+    envelopeOpen: locked ? 0 : envelopeOpen,
+    letterRise: locked ? 0 : letterRise,
+    envelope: !locked,
     zoom,
     panX,
     panY,
     // still frames skip the fade so butterflies simply sit in place
-    butterflies: prefersReducedMotion() || isOgMode ? butterflyTarget() : butterflyPresence,
+    butterflies: locked ? 0 : (prefersReducedMotion() || isOgMode ? butterflyTarget() : butterflyPresence),
     butterflyStartleAge,
     butterflyStartleCount,
-    flower: bouquetFlower(config),
+    flower: locked ? rawBouquetFlower(config) : bouquetFlower(config),
     palette: bouquetPalette(config),
   };
 }
@@ -1389,6 +1480,9 @@ function renderCurrentFrame({ stardustOnly = false } = {}) {
   if (typeof renderer.setStarShift === 'function') {
     const wrapped = ((rotationY % TWO_PI) + TWO_PI) % TWO_PI;
     renderer.setStarShift((wrapped / TWO_PI) * grid.cols);
+  }
+  if (typeof renderer.setShadow === 'function') {
+    renderer.setShadow(!stardustOnly && isActiveLocked());
   }
   if (stardustOnly) {
     renderer.clearSource();
@@ -1995,8 +2089,8 @@ function refreshLockState() {
     applyBouquetCopy();
     if (introDismissed && !isLetterOpen && !isAnimating) {
       bloomStarted = true;
-      bloomTime = 0;
-      explicitBloomReplay = true;
+      bloomTime = isActiveLocked() ? BLOOM_DURATION : 0;
+      explicitBloomReplay = !isActiveLocked();
       butterflyPresence = 0;
       lastFrameTime = performance.now();
       startLoop();
@@ -2867,7 +2961,7 @@ function updateCanvasLabel() {
   const occasion = config.occasion ? `${config.occasion} bouquet` : 'A bouquet';
   let text;
   if (isActiveLocked()) {
-    text = `${occasion}: an empty wrap tied with a ribbon. ${formatLockedLine(config)}.`;
+    text = `${occasion}: a shadowed silhouette waiting to bloom. ${formatLockedLine(config)}.`;
   } else {
     const flower = FLOWER_NAMES[bouquetFlower(config)];
     const what = flower ? `of ${flower} flowers` : 'wrap tied with a ribbon';
@@ -2981,8 +3075,8 @@ function goToBouquet(target) {
     switchTimer = null;
     setActiveBouquet(target);
     bloomStarted = true;
-    bloomTime = 0;
-    explicitBloomReplay = true;
+    bloomTime = isActiveLocked() ? BLOOM_DURATION : 0;
+    explicitBloomReplay = !isActiveLocked();
     lastFrameTime = performance.now();
     renderCurrentFrame();
     if (bouquetCanvas) {
@@ -3413,7 +3507,7 @@ function isInteractiveId(id) {
     return false;
   }
   if (isActiveLocked()) {
-    return id === ID.WRAP;
+    return id > 0;
   }
   const isLily = id >= ID.LILY_BASE && id < ID.LILY_BASE + LILY_TOTAL;
   const isBud = id === ID.BUD;
@@ -3433,8 +3527,8 @@ function handleCanvasTap(clientX, clientY) {
   const id = renderer.sampleId(cell.x, cell.y);
 
   if (isActiveLocked()) {
-    // a locked bouquet is only its wrap; tapping it says when the flowers come
-    if (id === ID.WRAP) {
+    // a locked bouquet is a shadowed silhouette; tapping it says when the flowers come
+    if (id > 0) {
       renderer.ripple(cell.x, cell.y);
       showWhisperText(`The flowers arrive ${formatOpensOn(config)}`, {
         duration: WHISPER_DURATION_MS,
@@ -3823,6 +3917,15 @@ function bindEvents() {
     });
   }
 
+  if (adminOpenBtn) {
+    adminOpenBtn.addEventListener('click', () => {
+      if (!isPreviewMode || isLetterOpen || isGardenGridOpen || passphraseState) {
+        return;
+      }
+      getAdminEditor().open();
+    });
+  }
+
   if (previewExitBtn) {
     previewExitBtn.addEventListener('click', () => {
       exitPreviewMode();
@@ -3969,6 +4072,13 @@ function bindEvents() {
   }
 
   document.addEventListener('keydown', (e) => {
+    if (isAdminEditorOpen()) {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        getAdminEditor().close();
+      }
+      return;
+    }
     if (passphraseBackdrop && !passphraseBackdrop.hidden && passphraseModal) {
       if (e.key === 'Escape') {
         e.preventDefault();
