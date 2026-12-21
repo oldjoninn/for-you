@@ -14,6 +14,12 @@ const CELL_ASPECT = 0.72;
 export function createGardenTiles() {
   const model = createBouquetModel();
   let atlas = null; // { cw, ch, masks: Uint8Array[] } for the current cell size
+  const tileCache = new WeakMap(); // canvas -> { cols, rows, cw, ch, img, img32, gen }
+  let layoutGen = 0;
+
+  function invalidateSizes() {
+    layoutGen += 1;
+  }
 
   // white glyph masks at a whole number of device pixels per cell
   function buildAtlas(cw, ch) {
@@ -48,8 +54,12 @@ export function createGardenTiles() {
     return atlas;
   }
 
-  // sizes the canvas to its box and returns its grid, or null when it isn't laid out
-  function fit(canvas) {
+  // sizes the canvas to its box and returns its cached grid + reusable ImageData
+  function fit(canvas, ctx) {
+    const cached = tileCache.get(canvas);
+    if (cached && cached.gen === layoutGen && canvas.width === cached.cols * cached.cw && canvas.height === cached.rows * cached.ch) {
+      return cached;
+    }
     const rect = canvas.getBoundingClientRect();
     if (rect.width < 8 || rect.height < 8) {
       return null;
@@ -59,11 +69,19 @@ export function createGardenTiles() {
     const ch = Math.round(cw / CELL_ASPECT);
     const cols = Math.max(16, Math.floor((rect.width * dpr) / cw));
     const rows = Math.max(16, Math.floor((rect.height * dpr) / ch));
-    if (canvas.width !== cols * cw || canvas.height !== rows * ch) {
-      canvas.width = cols * cw;
-      canvas.height = rows * ch;
+    const width = cols * cw;
+    const height = rows * ch;
+    if (canvas.width !== width || canvas.height !== height) {
+      canvas.width = width;
+      canvas.height = height;
     }
-    return { cols, rows, cw, ch };
+    const img = cached && cached.img && cached.img.width === width && cached.img.height === height
+      ? cached.img
+      : ctx.createImageData(width, height);
+    const img32 = new Uint32Array(img.data.buffer, img.data.byteOffset, width * height);
+    const entry = { cols, rows, cw, ch, img, img32, gen: layoutGen };
+    tileCache.set(canvas, entry);
+    return entry;
   }
 
   // draws one bouquet into a tile canvas
@@ -71,12 +89,15 @@ export function createGardenTiles() {
   //   rotationY         the slow turn
   //   shadow            draws a dark monochrome silhouette without the envelope
   function draw(canvas, { flower, palette, rotationY = 0, bloomT = BLOOM_DURATION, shadow = false } = {}) {
-    const grid = fit(canvas);
-    const ctx = grid && canvas.getContext('2d');
-    if (!grid || !ctx) {
+    const ctx = canvas.getContext('2d');
+    if (!ctx) {
       return;
     }
-    const { cols, rows, cw, ch } = grid;
+    const grid = fit(canvas, ctx);
+    if (!grid) {
+      return;
+    }
+    const { cols, rows, cw, ch, img, img32 } = grid;
     const { masks } = buildAtlas(cw, ch);
     if (!masks.length) {
       return;
@@ -95,7 +116,7 @@ export function createGardenTiles() {
     const src = model.getColorData();
 
     const width = cols * cw;
-    const img = ctx.createImageData(width, rows * ch);
+    img32.fill(0);
     const out = img.data;
 
     for (let cy = 0; cy < rows; cy += 1) {
@@ -149,5 +170,5 @@ export function createGardenTiles() {
     ctx.putImageData(img, 0, 0);
   }
 
-  return { draw };
+  return { draw, invalidateSizes };
 }

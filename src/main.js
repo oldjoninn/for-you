@@ -24,7 +24,6 @@ import {
   verifyVaultKey,
   verifyPreviewPassphrase,
 } from './vault.js';
-import { createAdminEditor } from './adminEditor.js';
 
 let gardenConfig = window.BOUQUET_CONFIG || {};
 const DEFAULT_LETTER_FRAME = {
@@ -645,6 +644,7 @@ async function restoreSavedVaultKey() {
 }
 
 let adminEditor = null;
+let adminEditorPromise = null;
 
 function isAdminEditorOpen() {
   return Boolean(adminEditor && adminEditor.isOpen());
@@ -686,43 +686,49 @@ async function reloadGardenFromConfig(nextConfig, { selectId = null, nextVaultKe
   }
 }
 
-function getAdminEditor() {
-  if (!adminEditor) {
-    adminEditor = createAdminEditor({
-      getConfig: () => gardenConfig,
-      getVaultKey: () => vaultKey,
-      getDecryptedReplyEndpoint: () => decryptedReplyEndpoint,
-      getActiveBouquetId: () => (config ? config.id : null),
-      onVaultKeyUnlocked: async (key) => {
-        vaultKey = key;
-        await decryptOpenBouquets();
-        applyBouquetCopy();
-        updateWhisperProgress();
-        updateBloomCaption();
-        updateTurnHint();
-        updateGridLockButton();
-      },
-      onApplyPreview: (previewCfg, targetId) => {
-        reloadGardenFromConfig(previewCfg, { selectId: targetId });
-      },
-      onPublished: async (encryptedCfg, { vaultKey: nextKey, selectId, replyEndpoint }) => {
-        await reloadGardenFromConfig(encryptedCfg, {
-          selectId,
-          nextVaultKey: nextKey,
-          nextReplyEndpoint: replyEndpoint,
-        });
-      },
-      onOpenChange: (open) => {
-        setBackgroundInert(open || isLetterOpen || isGardenGridOpen || !introDismissed || Boolean(passphraseState));
-        if (open) {
-          stopLoop();
-        } else if (introDismissed && !isLetterOpen && !isGardenGridOpen) {
-          startLoop();
-        }
-      },
+async function getAdminEditor() {
+  if (adminEditor) {
+    return adminEditor;
+  }
+  if (!adminEditorPromise) {
+    adminEditorPromise = import('./adminEditor.js').then(({ createAdminEditor }) => {
+      adminEditor = createAdminEditor({
+        getConfig: () => gardenConfig,
+        getVaultKey: () => vaultKey,
+        getDecryptedReplyEndpoint: () => decryptedReplyEndpoint,
+        getActiveBouquetId: () => (config ? config.id : null),
+        onVaultKeyUnlocked: async (key) => {
+          vaultKey = key;
+          await decryptOpenBouquets();
+          applyBouquetCopy();
+          updateWhisperProgress();
+          updateBloomCaption();
+          updateTurnHint();
+          updateGridLockButton();
+        },
+        onApplyPreview: (previewCfg, targetId) => {
+          reloadGardenFromConfig(previewCfg, { selectId: targetId });
+        },
+        onPublished: async (encryptedCfg, { vaultKey: nextKey, selectId, replyEndpoint }) => {
+          await reloadGardenFromConfig(encryptedCfg, {
+            selectId,
+            nextVaultKey: nextKey,
+            nextReplyEndpoint: replyEndpoint,
+          });
+        },
+        onOpenChange: (open) => {
+          setBackgroundInert(open || isLetterOpen || isGardenGridOpen || !introDismissed || Boolean(passphraseState));
+          if (open) {
+            stopLoop();
+          } else if (introDismissed && !isLetterOpen && !isGardenGridOpen) {
+            startLoop();
+          }
+        },
+      });
+      return adminEditor;
     });
   }
-  return adminEditor;
+  return adminEditorPromise;
 }
 
 function updatePreviewControls() {
@@ -745,7 +751,8 @@ async function enterPreviewMode({ openEditor = false } = {}) {
   updateGridLockButton();
   refreshLockState();
   if (openEditor) {
-    await getAdminEditor().open();
+    const editor = await getAdminEditor();
+    await editor.open();
   }
 }
 
@@ -1463,16 +1470,14 @@ function getModelOpts(cellAspect) {
   };
 }
 
-function renderCurrentFrame({ stardustOnly = false } = {}) {
+let lastModelRenderAt = 0;
+
+function renderCurrentFrame({ stardustOnly = false, skipModel = false } = {}) {
   if (!model || !renderer) {
     return;
   }
   const grid = renderer.getGrid();
   if (!grid || !grid.cols || !grid.rows) {
-    return;
-  }
-  const sources = renderer.getSourceContexts();
-  if (!sources || !sources.colorCtx || !sources.idCtx) {
     return;
   }
   const renderTime = getRenderTime();
@@ -1486,8 +1491,12 @@ function renderCurrentFrame({ stardustOnly = false } = {}) {
   }
   if (stardustOnly) {
     renderer.clearSource();
-  } else {
-    model.render(sources.colorCtx, sources.idCtx, grid.cols, grid.rows, getModelOpts(grid.cellAspect));
+  } else if (!skipModel) {
+    model.render(null, null, grid.cols, grid.rows, getModelOpts(grid.cellAspect));
+    if (typeof renderer.setFrameBuffers === 'function') {
+      renderer.setFrameBuffers(model.getColorData(), model.getIdData());
+    }
+    lastModelRenderAt = performance.now();
   }
   renderer.draw(renderTime);
   renderFrameCount += 1;
@@ -2030,7 +2039,23 @@ function tick(now) {
     renderer.draw(getRenderTime());
     renderFrameCount += 1;
   } else {
-    renderCurrentFrame();
+    const activeInteraction =
+      isDragging ||
+      Boolean(pinch) ||
+      spinVelocity !== 0 ||
+      breezeX !== 0 ||
+      breezeY !== 0 ||
+      bloomTime < bloomEnd() ||
+      Boolean(frontTween) ||
+      tweensActive ||
+      Math.abs(zoom - zoomTarget) > 0.001 ||
+      Math.abs(targetParallaxX - parallaxX) > 0.002 ||
+      Math.abs(targetParallaxY - parallaxY) > 0.002 ||
+      butterflyPresence !== butterflyTarget();
+    // Keep WebGL (stars, stardust, shimmer, ripples) at full 60fps while pacing
+    // passive idle CPU rasterization to ~30fps to cut mobile CPU/battery load in half.
+    const skipModel = !activeInteraction && (now - lastModelRenderAt) < 32;
+    renderCurrentFrame({ skipModel });
   }
 
   if (shouldRunLoop()) {
@@ -2126,6 +2151,9 @@ function scheduleResize() {
       return;
     }
     renderer.resize();
+    if (gardenTiles && typeof gardenTiles.invalidateSizes === 'function') {
+      gardenTiles.invalidateSizes();
+    }
     renderCurrentFrame({ stardustOnly: !introDismissed });
   });
 }
@@ -2138,6 +2166,7 @@ function initBouquetStage() {
   model = createBouquetModel();
   renderer = createAsciiRenderer(bouquetCanvas, {
     reducedMotion: () => isOgMode || prefersReducedMotion(),
+    preserveDrawingBuffer: isOgMode,
   });
   renderer.resize();
 
@@ -3364,8 +3393,13 @@ function buildCalendar() {
 function drawGardenTiles(now) {
   const still = prefersReducedMotion();
   const turn = still ? 0.35 : (((now - gridStartTime) / 1000) / GRID_TURN_S) * TWO_PI;
+  const viewH = window.innerHeight || 900;
   gardenTileEls.forEach((tile, index) => {
     if (tile.item.hidden) {
+      return;
+    }
+    const rect = tile.item.getBoundingClientRect();
+    if (rect.bottom < -40 || rect.top > viewH + 40) {
       return;
     }
     const bouquet = garden[index];
@@ -3410,6 +3444,9 @@ function openGardenGrid() {
   void gardenGrid.offsetWidth;
   gardenGrid.classList.add('is-open');
   gardenGrid.scrollTop = 0;
+  if (gardenTiles && typeof gardenTiles.invalidateSizes === 'function') {
+    gardenTiles.invalidateSizes();
+  }
   if (gardenGridBtn) {
     gardenGridBtn.setAttribute('aria-expanded', 'true');
   }
@@ -3922,7 +3959,7 @@ function bindEvents() {
       if (!isPreviewMode || isLetterOpen || isGardenGridOpen || passphraseState) {
         return;
       }
-      getAdminEditor().open();
+      getAdminEditor().then((editor) => editor.open());
     });
   }
 
@@ -4075,7 +4112,7 @@ function bindEvents() {
     if (isAdminEditorOpen()) {
       if (e.key === 'Escape') {
         e.preventDefault();
-        getAdminEditor().close();
+        adminEditor.close();
       }
       return;
     }
