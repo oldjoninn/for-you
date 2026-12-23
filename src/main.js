@@ -726,9 +726,46 @@ async function getAdminEditor() {
         },
       });
       return adminEditor;
+    }).catch((err) => {
+      // forget the failed load so the next click tries again
+      adminEditorPromise = null;
+      throw err;
     });
   }
   return adminEditorPromise;
+}
+
+function canOpenAdminEditor() {
+  return isPreviewMode && introDismissed && !isLetterOpen && !isAnimating && !isGardenGridOpen && !passphraseState;
+}
+
+let adminOpenLabel = null;
+let adminOpening = false;
+
+// loads the editor on first use; a failed load says so on the button
+async function openAdminEditor() {
+  if (adminOpening || !canOpenAdminEditor()) {
+    return;
+  }
+  adminOpening = true;
+  if (adminOpenBtn) {
+    adminOpenLabel = adminOpenLabel || adminOpenBtn.textContent;
+    adminOpenBtn.textContent = adminOpenLabel;
+  }
+  try {
+    const editor = await getAdminEditor();
+    // a letter may have opened, or preview ended, while it was loading
+    if (canOpenAdminEditor()) {
+      await editor.open();
+    }
+  } catch (err) {
+    console.error('The letter editor could not open', err);
+    if (adminOpenBtn) {
+      adminOpenBtn.textContent = 'Couldn’t load. Try again';
+    }
+  } finally {
+    adminOpening = false;
+  }
 }
 
 function updatePreviewControls() {
@@ -751,8 +788,7 @@ async function enterPreviewMode({ openEditor = false } = {}) {
   updateGridLockButton();
   refreshLockState();
   if (openEditor) {
-    const editor = await getAdminEditor();
-    await editor.open();
+    await openAdminEditor();
   }
 }
 
@@ -1470,9 +1506,11 @@ function getModelOpts(cellAspect) {
   };
 }
 
-let lastModelRenderAt = 0;
+// an idle model frame is due every other 60Hz frame; the slack absorbs rAF jitter
+const IDLE_MODEL_FRAME_MS = 1000 / 30 - 4;
+let lastModelRenderAt = 0; // start of the last frame that rendered the model
 
-function renderCurrentFrame({ stardustOnly = false, skipModel = false } = {}) {
+function renderCurrentFrame({ stardustOnly = false, skipModel = false, now = performance.now() } = {}) {
   if (!model || !renderer) {
     return;
   }
@@ -1496,7 +1534,7 @@ function renderCurrentFrame({ stardustOnly = false, skipModel = false } = {}) {
     if (typeof renderer.setFrameBuffers === 'function') {
       renderer.setFrameBuffers(model.getColorData(), model.getIdData());
     }
-    lastModelRenderAt = performance.now();
+    lastModelRenderAt = now;
   }
   renderer.draw(renderTime);
   renderFrameCount += 1;
@@ -2054,8 +2092,8 @@ function tick(now) {
       butterflyPresence !== butterflyTarget();
     // Keep WebGL (stars, stardust, shimmer, ripples) at full 60fps while pacing
     // passive idle CPU rasterization to ~30fps to cut mobile CPU/battery load in half.
-    const skipModel = !activeInteraction && (now - lastModelRenderAt) < 32;
-    renderCurrentFrame({ skipModel });
+    const skipModel = !activeInteraction && (now - lastModelRenderAt) < IDLE_MODEL_FRAME_MS;
+    renderCurrentFrame({ skipModel, now });
   }
 
   if (shouldRunLoop()) {
@@ -2153,6 +2191,7 @@ function scheduleResize() {
     renderer.resize();
     if (gardenTiles && typeof gardenTiles.invalidateSizes === 'function') {
       gardenTiles.invalidateSizes();
+      redrawStillGrid();
     }
     renderCurrentFrame({ stardustOnly: !introDismissed });
   });
@@ -3429,6 +3468,22 @@ function gridTick(now) {
   }
 }
 
+// With reduced motion there is no redraw loop, so tiles that scroll or resize
+// into view are drawn here instead.
+let gridStillPending = false;
+function redrawStillGrid() {
+  if (!isGardenGridOpen || !prefersReducedMotion() || gridStillPending) {
+    return;
+  }
+  gridStillPending = true;
+  requestAnimationFrame(() => {
+    gridStillPending = false;
+    if (isGardenGridOpen) {
+      drawGardenTiles(performance.now());
+    }
+  });
+}
+
 function openGardenGrid() {
   if (!gardenGrid || isGardenGridOpen || !introDismissed || isLetterOpen || isAnimating) {
     return;
@@ -3954,12 +4009,13 @@ function bindEvents() {
     });
   }
 
+  if (gardenGrid) {
+    gardenGrid.addEventListener('scroll', redrawStillGrid, { passive: true });
+  }
+
   if (adminOpenBtn) {
     adminOpenBtn.addEventListener('click', () => {
-      if (!isPreviewMode || isLetterOpen || isGardenGridOpen || passphraseState) {
-        return;
-      }
-      getAdminEditor().then((editor) => editor.open());
+      openAdminEditor();
     });
   }
 
